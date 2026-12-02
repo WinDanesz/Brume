@@ -23,6 +23,8 @@ public final class FogProfile {
 	public final List<ResourceLocation> biomeIds;
 	// Names, not Types: Type.getType would register a new type for every typo
 	public final List<String> biomeTypes;
+	// "*": every biome, behind ID and type matches
+	public final boolean allBiomes;
 	// empty = every dimension
 	public final List<Integer> dimensions;
 	// GameStages: shown only with one of stages (if any), hidden with any of notStages
@@ -55,8 +57,11 @@ public final class FogProfile {
 
 		List<ResourceLocation> ids = new ArrayList<>();
 		List<String> types = new ArrayList<>();
+		boolean all = false;
 		for (String entry : getStrings(json, "biomes", "a list of text like [\"minecraft:plains\", \"type:SWAMP\"]")) {
-			if (entry.startsWith("type:")) {
+			if (entry.equals("*")) {
+				all = true;
+			} else if (entry.startsWith("type:")) {
 				types.add(entry.substring(5).toUpperCase(Locale.ROOT));
 			} else {
 				ids.add(new ResourceLocation(entry));
@@ -64,6 +69,7 @@ public final class FogProfile {
 		}
 		biomeIds = Collections.unmodifiableList(ids);
 		biomeTypes = Collections.unmodifiableList(types);
+		allBiomes = all;
 
 		List<Integer> dims = new ArrayList<>();
 		for (JsonElement element : getArray(json, "dimensions", "a list of numbers like [0, -1]")) {

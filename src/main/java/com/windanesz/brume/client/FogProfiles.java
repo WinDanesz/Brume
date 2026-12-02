@@ -165,7 +165,7 @@ public final class FogProfiles {
 		return allowed;
 	}
 
-	// An ID match beats a type match; ties go to the first file alphabetically
+	// An ID match beats a type match, which beats "*"; ties go to the first file alphabetically
 	private static Map<Biome, int[]> matchBiomes(List<FogProfile> loaded) {
 		Map<Biome, int[]> map = new IdentityHashMap<>();
 		for (Biome biome : ForgeRegistries.BIOMES) {
@@ -174,12 +174,15 @@ public final class FogProfiles {
 			for (BiomeDictionary.Type type : BiomeDictionary.getTypes(biome)) types.add(type.getName());
 			List<Integer> matches = new ArrayList<>();
 			List<Integer> byType = new ArrayList<>();
+			List<Integer> byWildcard = new ArrayList<>();
 			for (int i = 0; i < loaded.size(); i++) {
 				FogProfile profile = loaded.get(i);
 				if (profile.biomeIds.contains(id)) matches.add(i);
 				else if (!Collections.disjoint(types, profile.biomeTypes)) byType.add(i);
+				else if (profile.allBiomes) byWildcard.add(i);
 			}
 			matches.addAll(byType);
+			matches.addAll(byWildcard);
 			if (!matches.isEmpty()) map.put(biome, matches.stream().mapToInt(Integer::intValue).toArray());
 		}
 		return map;

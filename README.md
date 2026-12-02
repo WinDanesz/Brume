@@ -41,7 +41,7 @@ A deleted default comes back on the next launch. To turn one off, set `"enabled"
 | Field | Default | Meaning |
 |---|---|---|
 | `enabled` | `true` | `false` turns the profile off without deleting it. |
-| `biomes` | none | Biome IDs (`modid:biome`), or `type:NAME` for every biome of a Forge biome dictionary type, such as `type:SWAMP` or `type:SPOOKY`. |
+| `biomes` | none | Biome IDs (`modid:biome`), `type:NAME` for every biome of a Forge biome dictionary type, such as `type:SWAMP` or `type:SPOOKY`, or `*` for every biome. |
 | `dimensions` | every dimension | Dimension IDs the profile works in, such as `[0]`. |
 | `color` | `#A8A8B0` | Mist colour in full daylight, as `#RRGGBB`. |
 | `night_color` | 15% of `color` | Mist colour at midnight. It blends between the two with the daylight. |
@@ -112,6 +112,25 @@ Below API makes:
 }
 ```
 
+### Whole dimensions
+
+`"biomes": ["*"]` matches every biome, so together with `dimensions` it covers a whole dimension. This lays low
+mist over every biome of the Twilight Forest (dimension 7 by default):
+
+```json
+{
+  "biomes": ["*"],
+  "dimensions": [7],
+  "color": "#A9B8A4",
+  "density": 0.07,
+  "height_mode": "canopy",
+  "height": 8
+}
+```
+
+Profiles that name a biome by ID or type still win over `*` where they apply, so you can give a dimension one fog
+and single out a few of its biomes for another.
+
 ### Game stages
 
 With [GameStages](https://www.curseforge.com/minecraft/mc-mods/game-stages) installed, a profile can depend on
@@ -136,8 +155,8 @@ turned off, the player counts as having no stages.
 
 ### Overlaps
 
-When several profiles name the same biome, one that names it by ID wins over one that matches it by type. Among
-equals, the first file in alphabetical order wins. `/brume info` tells you which profile applies where you stand.
+When several profiles name the same biome, one that names it by ID wins over one that matches it by type, which
+wins over one that uses `*`. Among equals, the first file in alphabetical order wins. `/brume info` tells you which profile applies where you stand.
 
 ## Settings
 
