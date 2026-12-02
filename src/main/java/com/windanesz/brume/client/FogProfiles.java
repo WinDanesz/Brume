@@ -32,6 +32,7 @@ public final class FogProfiles {
 	private static Predicate<String> hasStage = stage -> false;
 	// per profile, whether the player's stages let it show
 	private static boolean[] stageAllowed = new boolean[0];
+	private static boolean usesStages;
 	private static int generation;
 
 	static {
@@ -133,6 +134,7 @@ public final class FogProfiles {
 		profiles = Collections.unmodifiableList(loaded);
 		byBiome = matchBiomes(loaded);
 		stageAllowed = stagesAllowed(loaded, hasStage);
+		usesStages = loaded.stream().anyMatch(FogProfile::usesStages);
 		generation++;
 		Brume.logger.info("Loaded {} fog profiles covering {} biomes", loaded.size(), byBiome.size());
 	}
@@ -147,6 +149,10 @@ public final class FogProfiles {
 				Brume.logger.error("Could not write the default fog profile {}", file, e);
 			}
 		}
+	}
+
+	public static boolean usesStages() {
+		return usesStages;
 	}
 
 	// The fog grids cache which profile each column uses, so a change in stages has to reset them

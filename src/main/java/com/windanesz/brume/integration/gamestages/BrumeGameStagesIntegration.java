@@ -39,7 +39,7 @@ public final class BrumeGameStagesIntegration {
 
 	@SubscribeEvent
 	public static void onClientTick(TickEvent.ClientTickEvent event) {
-		if (event.phase != TickEvent.Phase.END || ++ticks % CHECK_TICKS != 0) return;
+		if (event.phase != TickEvent.Phase.END || !FogProfiles.usesStages() || ++ticks % CHECK_TICKS != 0) return;
 		EntityPlayer player = Minecraft.getMinecraft().player;
 		if (player == null || !enabled()) {
 			FogProfiles.updateStages(stage -> false);
