@@ -15,6 +15,7 @@ import net.minecraft.util.text.TextComponentString;
 import net.minecraft.world.biome.Biome;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -56,6 +57,12 @@ public class CommandBrume extends CommandBase {
 					: "Surface biome: " + surfaceBiome.getRegistryName() + ", cave biome: " + caveBiome.getRegistryName();
 			sender.sendMessage(new TextComponentString(biomes + ", surface fog: " + (surface == null ? "none" : surface.name)
 					+ ", cave fog: " + (cave == null ? "none" : cave.name)));
+			List<String> held = new ArrayList<>();
+			for (FogProfile p : FogProfiles.heldBackByStages(surfaceBiome, dimension, false)) held.add(p.name);
+			for (FogProfile p : FogProfiles.heldBackByStages(caveBiome, dimension, true)) held.add(p.name);
+			if (!held.isEmpty()) {
+				sender.sendMessage(new TextComponentString("Held back by GameStages: " + String.join(", ", held)));
+			}
 			sender.sendMessage(new TextComponentString("Brume is " + FogRenderer.status() + "; " + FogProfiles.all().size() + " profiles loaded."));
 		} else {
 			throw new WrongUsageException(getUsage(sender));

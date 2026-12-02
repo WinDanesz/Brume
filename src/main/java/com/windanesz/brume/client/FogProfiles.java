@@ -2,6 +2,7 @@ package com.windanesz.brume.client;
 
 import com.google.gson.*;
 import com.windanesz.brume.Brume;
+import com.windanesz.brume.integration.gamestages.BrumeGameStagesIntegration;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.biome.Biome;
 import net.minecraftforge.common.BiomeDictionary;
@@ -15,6 +16,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.*;
+import java.util.function.Predicate;
 
 // Defaults (ours and IMC ones) are written to config/brume/profiles if missing, so deleting one
 // just brings it back; "enabled": false is the way to turn one off.
@@ -27,6 +29,9 @@ public final class FogProfiles {
 	private static List<FogProfile> profiles = Collections.emptyList();
 	// indices into profiles
 	private static Map<Biome, int[]> byBiome = new IdentityHashMap<>();
+	private static Predicate<String> hasStage = stage -> false;
+	// per profile, whether the player's stages let it show
+	private static boolean[] stageAllowed = new boolean[0];
 	private static int generation;
 
 	static {
@@ -112,6 +117,9 @@ public final class FogProfiles {
 						}
 					}
 					if (!profile.enabled) continue;
+					if (profile.usesStages() && !BrumeGameStagesIntegration.isLoaded()) {
+						Brume.logger.warn("Fog profile {} uses stages, but GameStages isn't installed, so the player counts as having none", file.getName());
+					}
 					if (loaded.size() >= FogGrid.MAX_PROFILES) {
 						Brume.logger.error("Skipped fog profile {}: Brume can only use {} profiles at once", file.getName(), FogGrid.MAX_PROFILES);
 						continue;
@@ -124,6 +132,7 @@ public final class FogProfiles {
 		}
 		profiles = Collections.unmodifiableList(loaded);
 		byBiome = matchBiomes(loaded);
+		stageAllowed = stagesAllowed(loaded, hasStage);
 		generation++;
 		Brume.logger.info("Loaded {} fog profiles covering {} biomes", loaded.size(), byBiome.size());
 	}
@@ -138,6 +147,22 @@ public final class FogProfiles {
 				Brume.logger.error("Could not write the default fog profile {}", file, e);
 			}
 		}
+	}
+
+	// The fog grids cache which profile each column uses, so a change in stages has to reset them
+	public static void updateStages(Predicate<String> hasStage) {
+		FogProfiles.hasStage = hasStage;
+		boolean[] allowed = stagesAllowed(profiles, hasStage);
+		if (!Arrays.equals(allowed, stageAllowed)) {
+			stageAllowed = allowed;
+			generation++;
+		}
+	}
+
+	private static boolean[] stagesAllowed(List<FogProfile> profiles, Predicate<String> hasStage) {
+		boolean[] allowed = new boolean[profiles.size()];
+		for (int i = 0; i < allowed.length; i++) allowed[i] = profiles.get(i).allowedByStages(hasStage);
+		return allowed;
 	}
 
 	// An ID match beats a type match; ties go to the first file alphabetically
@@ -167,9 +192,20 @@ public final class FogProfiles {
 		if (matches == null) return -1;
 		for (int i : matches) {
 			FogProfile profile = profiles.get(i);
-			if ((profile.heightMode == FogProfile.HeightMode.CAVE) == cave && profile.appliesIn(dimension)) return i;
+			if ((profile.heightMode == FogProfile.HeightMode.CAVE) == cave && profile.appliesIn(dimension) && stageAllowed[i]) return i;
 		}
 		return -1;
+	}
+
+	public static List<FogProfile> heldBackByStages(Biome biome, int dimension, boolean cave) {
+		int[] matches = byBiome.get(biome);
+		if (matches == null) return Collections.emptyList();
+		List<FogProfile> held = new ArrayList<>();
+		for (int i : matches) {
+			FogProfile profile = profiles.get(i);
+			if ((profile.heightMode == FogProfile.HeightMode.CAVE) == cave && profile.appliesIn(dimension) && !stageAllowed[i]) held.add(profile);
+		}
+		return held;
 	}
 
 	@Nullable

@@ -54,6 +54,8 @@ A deleted default comes back on the next launch. To turn one off, set `"enabled"
 | `dawn_multiplier` | `1` | Density multiplier at sunrise, fading out over about a minute and a half either side. |
 | `time_curve` | none | Density multipliers by time of day, as `{"ticks": multiplier}`. See below. |
 | `sun_glow` | `0.4` | How much the mist lights up toward the sun, and more faintly the moon, from 0 to 2. Strongest at sunrise and sunset. |
+| `stages` | none | GameStages stages. The mist only shows while the player has at least one of them. See below. |
+| `not_stages` | none | GameStages stages. The mist is hidden while the player has any of them. |
 
 ### Time of day
 
@@ -110,6 +112,28 @@ Below API makes:
 }
 ```
 
+### Game stages
+
+With [GameStages](https://www.curseforge.com/minecraft/mc-mods/game-stages) installed, a profile can depend on
+the player's progress. `stages` shows the mist only once the player has one of the listed stages, and `not_stages`
+hides it once they have any of its stages. This moor mist rolls in with the second act and lifts for good once the
+player cleanses it:
+
+```json
+{
+  "biomes": ["yourmod:haunted_moor"],
+  "color": "#8A9098",
+  "density": 0.12,
+  "stages": ["act_two", "act_three"],
+  "not_stages": ["moor_cleansed"]
+}
+```
+
+Brume checks the player's stages about once a second, so the mist changes within a second of a stage being
+added or removed. While a profile is held back, the next profile that matches the biome takes its place, and
+`/brume info` lists the held-back profiles where you stand. Without GameStages, or with GameStages Integration
+turned off, the player counts as having no stages.
+
 ### Overlaps
 
 When several profiles name the same biome, one that names it by ID wins over one that matches it by type. Among
@@ -128,11 +152,13 @@ In Mods > Brume > Config, or `config/Brume.cfg`. If the fog costs too many frame
 | Patchiness | `1.0` | 0 is an even blanket everywhere, 1 is each profile's own `haze`, 2 is the patchiest. |
 | Sun Glow | `1.0` | Multiplies every profile's `sun_glow`. 0 turns the glow off. |
 | Sun Haze | `0.25` | A faint glow toward the low sun and moon over distant land, in every biome and without adding any fog. From 0 to 2; 0 turns it off. |
+| GameStages Integration | `true` | Lets profiles use `stages` and `not_stages`. Off, the player counts as having no stages. |
 
 ## Commands
 
 - `/brume reload` re-reads every profile.
-- `/brume info` shows your biome, the profile that applies to it, and whether Brume is drawing.
+- `/brume info` shows your biome, the profile that applies to it, any profiles held back by GameStages, and whether
+  Brume is drawing.
 
 ## For mod authors
 

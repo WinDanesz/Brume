@@ -7,6 +7,7 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.MathHelper;
 
 import java.util.*;
+import java.util.function.Predicate;
 
 public final class FogProfile {
 
@@ -16,7 +17,7 @@ public final class FogProfile {
 	public static final int DAY_TICKS = 24000;
 
 	private static final List<String> FIELDS = Arrays.asList("enabled", "biomes", "dimensions", "color", "night_color",
-			"density", "haze", "height_mode", "height", "top_y", "rain_multiplier", "dawn_multiplier", "sun_glow", "time_curve");
+			"density", "haze", "height_mode", "height", "top_y", "rain_multiplier", "dawn_multiplier", "sun_glow", "time_curve", "stages", "not_stages");
 	public final String name;
 	public final boolean enabled;
 	public final List<ResourceLocation> biomeIds;
@@ -24,6 +25,9 @@ public final class FogProfile {
 	public final List<String> biomeTypes;
 	// empty = every dimension
 	public final List<Integer> dimensions;
+	// GameStages: shown only with one of stages (if any), hidden with any of notStages
+	public final List<String> stages;
+	public final List<String> notStages;
 	public final float[] color;
 	public final float[] nightColor;
 	public final float density;
@@ -51,7 +55,7 @@ public final class FogProfile {
 
 		List<ResourceLocation> ids = new ArrayList<>();
 		List<String> types = new ArrayList<>();
-		for (String entry : getStrings(json, "biomes")) {
+		for (String entry : getStrings(json, "biomes", "a list of text like [\"minecraft:plains\", \"type:SWAMP\"]")) {
 			if (entry.startsWith("type:")) {
 				types.add(entry.substring(5).toUpperCase(Locale.ROOT));
 			} else {
@@ -67,6 +71,8 @@ public final class FogProfile {
 			dims.add(element.getAsInt());
 		}
 		dimensions = Collections.unmodifiableList(dims);
+		stages = Collections.unmodifiableList(getStrings(json, "stages", "a list of stage names like [\"act_two\"]"));
+		notStages = Collections.unmodifiableList(getStrings(json, "not_stages", "a list of stage names like [\"act_two\"]"));
 
 		color = parseColor("color", getString(json, "color", "#A8A8B0"));
 		nightColor = json.has("night_color") ? parseColor("night_color", getString(json, "night_color", null))
@@ -186,8 +192,7 @@ public final class FogProfile {
 		return element.getAsJsonArray();
 	}
 
-	private static List<String> getStrings(JsonObject json, String key) {
-		String expected = "a list of text like [\"minecraft:plains\", \"type:SWAMP\"]";
+	private static List<String> getStrings(JsonObject json, String key, String expected) {
 		List<String> list = new ArrayList<>();
 		for (JsonElement element : getArray(json, key, expected)) {
 			if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString())
@@ -215,6 +220,14 @@ public final class FogProfile {
 
 	public boolean appliesIn(int dimension) {
 		return dimensions.isEmpty() || dimensions.contains(dimension);
+	}
+
+	public boolean usesStages() {
+		return !stages.isEmpty() || !notStages.isEmpty();
+	}
+
+	public boolean allowedByStages(Predicate<String> hasStage) {
+		return (stages.isEmpty() || stages.stream().anyMatch(hasStage)) && notStages.stream().noneMatch(hasStage);
 	}
 
 	public enum HeightMode {

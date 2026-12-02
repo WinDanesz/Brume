@@ -51,6 +51,10 @@ public final class Settings {
         @Config.Comment("A faint glow toward the low sun and moon over distant land, in every biome and without adding any fog. 0 turns it off.")
         @Config.RangeDouble(min = 0.0, max = 2.0)
         public double sun_haze = 0.25;
+
+        @Config.Name("GameStages Integration")
+        @Config.Comment("Lets fog profiles show or hide their mist by the player's GameStages, through \"stages\" and \"not_stages\". When off, or without GameStages, the player counts as having no stages.")
+        public boolean gamestages_integration = true;
     }
 
     @Mod.EventBusSubscriber(modid = Brume.MODID)
