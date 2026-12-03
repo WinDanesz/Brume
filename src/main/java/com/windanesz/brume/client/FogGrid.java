@@ -1,10 +1,9 @@
 package com.windanesz.brume.client;
 
+import com.windanesz.brume.fog.FogEffects;
 import com.windanesz.brume.fog.FogProfile;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongIterator;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockHugeMushroom;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.renderer.GlStateManager;
@@ -157,13 +156,6 @@ final class FogGrid {
 				out[z * size + x] = best;
 			}
 		}
-	}
-
-	private static boolean passesThrough(World world, BlockPos pos, IBlockState state, Material material) {
-		Block block = state.getBlock();
-		// planks and slabs are Material.WOOD too, and those are roofs
-		return !material.blocksMovement() || block.isLeaves(state, world, pos) || block.isWood(world, pos)
-				|| block instanceof BlockHugeMushroom;
 	}
 
 	private static boolean isOpenBelow(World world, BlockPos.MutableBlockPos pos, int roofY) {
@@ -422,26 +414,20 @@ final class FogGrid {
 		float daylight = sky ? MathHelper.clamp((world.getSunBrightness(partialTicks) - 0.2f) / 0.8f, 0f, 1f) : 1f;
 		daylight += (1f - daylight) * nightVision;
 		float rain = world.getRainStrength(partialTicks);
-		long timeOfDay = Math.floorMod(world.getWorldTime(), (long) FogProfile.DAY_TICKS);
-		// sunrise is at 23500
-		long fromSunrise = Math.abs(timeOfDay - 23500L);
-		fromSunrise = Math.min(fromSunrise, FogProfile.DAY_TICKS - fromSunrise);
-		float dawn = sky ? 1f - smoothstep(0f, 1500f, fromSunrise) : 0f;
+		long timeOfDay = world.getWorldTime();
 		float season = FogProfiles.seasonPosition();
 
 		for (int n = 0; n < profiles.size(); n++) {
 			FogProfile p = profiles.get(n);
+			float d = p.dryDensity(timeOfDay, sky, season);
 			if (p.heightMode == FogProfile.HeightMode.CAVE) {
-				profileDensity[n] = profileDryDensity[n] = MathHelper.clamp(p.density / FogProfile.MAX_DENSITY, 0f, 1f);
+				profileDensity[n] = profileDryDensity[n] = MathHelper.clamp(d / FogProfile.MAX_DENSITY, 0f, 1f);
 				System.arraycopy(p.color, 0, profileColor[n], 0, 3);
 				continue;
 			}
-			float d = p.density * (1f + (p.dawnMultiplier - 1f) * dawn);
-			if (sky) d *= p.timeMultiplier(timeOfDay);
-			d *= p.seasonMultiplier(season);
 			// the world's rain strength is global, so dry biomes take the density without it
 			profileDryDensity[n] = MathHelper.clamp(d / FogProfile.MAX_DENSITY, 0f, 1f);
-			profileDensity[n] = MathHelper.clamp(d * (1f + (p.rainMultiplier - 1f) * rain) / FogProfile.MAX_DENSITY, 0f, 1f);
+			profileDensity[n] = MathHelper.clamp(d * p.rainFactor(rain) / FogProfile.MAX_DENSITY, 0f, 1f);
 			for (int c = 0; c < 3; c++)
 				profileColor[n][c] = p.nightColor[c] + (p.color[c] - p.nightColor[c]) * daylight;
 		}
@@ -475,7 +461,7 @@ final class FogGrid {
 				floor = y + 1;
 				break;
 			}
-			if (passesThrough(world, pos, state, material)) continue;
+			if (FogEffects.passesThrough(world, pos, state, material)) continue;
 			floor = y + 1;
 			// they fill under overhangs in the Nether, so lifting them there would leave holes
 			covered = !underRoof && isOpenBelow(world, pos, y);
@@ -521,7 +507,7 @@ final class FogGrid {
 			pos.setY(y);
 			IBlockState state = world.getBlockState(pos);
 			Material material = state.getMaterial();
-			if (material.isLiquid() || !passesThrough(world, pos, state, material)) return y + 1;
+			if (material.isLiquid() || !FogEffects.passesThrough(world, pos, state, material)) return y + 1;
 		}
 		return Math.max(0, top - FLOOR_SEARCH);
 	}

@@ -1,0 +1,180 @@
+package com.windanesz.brume.fog;
+
+import com.windanesz.brume.Brume;
+import com.windanesz.brume.Settings;
+import com.windanesz.brume.integration.gamestages.BrumeGameStagesIntegration;
+import com.windanesz.brume.integration.sereneseasons.BrumeSereneSeasonsIntegration;
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockHugeMushroom;
+import net.minecraft.block.material.Material;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.potion.Potion;
+import net.minecraft.potion.PotionEffect;
+import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.world.World;
+import net.minecraft.world.biome.Biome;
+import net.minecraftforge.fml.common.Loader;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.gameevent.TickEvent;
+import net.minecraftforge.fml.common.registry.ForgeRegistries;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
+
+// Gives players the "effects" of the fog they stand in. It goes by the server's own profiles: the fog a player
+// sees comes from their own files, which they could edit to dodge the effects.
+@Mod.EventBusSubscriber(modid = Brume.MODID)
+public final class FogEffects {
+
+	private static final int CHECK_TICKS = 20;
+	// topped up once it runs below a check's worth, so poison and wither damage still lands on time
+	private static final int DURATION = 80;
+	// the fog renderer draws nothing thinner
+	private static final float MIN_DENSITY = 0.004f;
+	private static final int FLOOR_SEARCH = 48;
+
+	private static List<FogProfile> profiles = Collections.emptyList();
+	private static Map<String, Integer> byName = Collections.emptyMap();
+	private static Map<Biome, int[]> byBiome = Collections.emptyMap();
+	// per profile, its effects with the potions looked up
+	private static List<Map<Potion, Integer>> potions = Collections.emptyList();
+	private static boolean anyEffects;
+
+	private FogEffects() {
+	} // no instances
+
+	static void setProfiles(List<FogProfile> loaded) {
+		List<Map<Potion, Integer>> found = new ArrayList<>();
+		Map<String, Integer> names = new HashMap<>();
+		boolean any = false;
+		for (FogProfile profile : loaded) {
+			Map<Potion, Integer> effects = new LinkedHashMap<>();
+			for (Map.Entry<ResourceLocation, Integer> effect : profile.effects.entrySet()) {
+				ResourceLocation id = effect.getKey();
+				Potion potion = ForgeRegistries.POTIONS.getValue(id);
+				if (potion != null) {
+					effects.put(potion, effect.getValue());
+				} else if (id.getNamespace().equals("minecraft") || Loader.isModLoaded(id.getNamespace())) {
+					Brume.logger.warn("Fog profile {}.json names the effect {}, which doesn't exist", profile.name, id);
+				}
+			}
+			any |= !effects.isEmpty();
+			names.put(profile.name, found.size());
+			found.add(effects);
+		}
+		profiles = Collections.unmodifiableList(new ArrayList<>(loaded));
+		byName = names;
+		byBiome = FogProfile.matchBiomes(profiles);
+		potions = found;
+		anyEffects = any;
+	}
+
+	// Planks and slabs are Material.WOOD too, and those are roofs
+	public static boolean passesThrough(World world, BlockPos pos, IBlockState state, Material material) {
+		Block block = state.getBlock();
+		return !material.blocksMovement() || block.isLeaves(state, world, pos) || block.isWood(world, pos)
+				|| block instanceof BlockHugeMushroom;
+	}
+
+	@SubscribeEvent
+	public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
+		if (event.phase != TickEvent.Phase.END || !anyEffects || !(event.player instanceof EntityPlayerMP)) return;
+		EntityPlayerMP player = (EntityPlayerMP) event.player;
+		if (player.ticksExisted % CHECK_TICKS != 0 || !Settings.generalSettings.fog_effects || player.isSpectator()
+				|| player.isCreative() || player.getServer() == null) return;
+		// players without Brume can't see the fog
+		if (!FogAreaManager.hasBrume(player)) return;
+
+		World world = player.world;
+		Predicate<String> stages = BrumeGameStagesIntegration.stagesOf(player);
+		float season = BrumeSereneSeasonsIntegration.seasonPosition(world);
+		Set<String> seasonNow = season < 0f ? null : FogProfile.seasonNamesAt(season);
+		Predicate<FogProfile> allowed = p -> p.allowedByStages(stages) && p.allowedBySeason(seasonNow);
+		List<FogArea> areas = new ArrayList<>(FogAreaManager.get(player.getServer()).areas());
+
+		int dimension = world.provider.getDimension();
+		int x = MathHelper.floor(player.posX), z = MathHelper.floor(player.posZ);
+		BlockPos feet = new BlockPos(x, MathHelper.floor(player.posY), z);
+		for (boolean cave : new boolean[]{false, true}) {
+			// Y 0 gives the surface biome even with cave biome mods installed
+			Biome biome = world.getBiome(cave ? feet : new BlockPos(x, 0, z));
+			int index = indexAt(areas, biome, dimension, x, z, cave, allowed);
+			if (index < 0 || potions.get(index).isEmpty()) continue;
+			FogProfile profile = profiles.get(index);
+			float density = profile.dryDensity(world.getWorldTime(), world.provider.hasSkyLight(), season);
+			if (biome.canRain() || biome.getEnableSnow()) density *= profile.rainFactor(world.getRainStrength(1f));
+			if (density < MIN_DENSITY) continue;
+
+			boolean underRoof = profile.heightMode == FogProfile.HeightMode.ABSOLUTE && !world.provider.hasSkyLight();
+			int floor = floorBelow(world, x, z, underRoof ? (int) profile.topY : Integer.MAX_VALUE);
+			// a roof overhead, or rock, keeps the surface mist out and the cave mist in
+			boolean below = player.posY < floor - 0.5;
+			boolean inside;
+			if (cave) {
+				inside = below || !world.provider.hasSkyLight();
+			} else {
+				float ceiling = profile.heightMode == FogProfile.HeightMode.ABSOLUTE ? profile.topY : floor + profile.height;
+				inside = !below && player.posY < ceiling;
+			}
+			if (inside) apply(player, potions.get(index));
+		}
+	}
+
+	// Areas first, the newest winning; one held back by stages or the season lets the next one, or the biome, through
+	private static int indexAt(List<FogArea> areas, Biome biome, int dimension, int x, int z, boolean cave, Predicate<FogProfile> allowed) {
+		for (int a = areas.size() - 1; a >= 0; a--) {
+			FogArea area = areas.get(a);
+			Integer i = byName.get(area.profile);
+			if (i == null || !area.contains(dimension, x, z)) continue;
+			FogProfile profile = profiles.get(i);
+			if ((profile.heightMode == FogProfile.HeightMode.CAVE) == cave && allowed.test(profile)) return i;
+		}
+		int[] matches = byBiome.get(biome);
+		if (matches == null) return -1;
+		for (int i : matches) {
+			FogProfile profile = profiles.get(i);
+			if ((profile.heightMode == FogProfile.HeightMode.CAVE) == cave && profile.appliesIn(dimension) && allowed.test(profile)) return i;
+		}
+		return -1;
+	}
+
+	// Where the mist settles, searching down from the sky, or from below the Nether roof
+	private static int floorBelow(World world, int x, int z, int below) {
+		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(x, 0, z);
+		int start = Math.min(world.getPrecipitationHeight(pos).getY(), below);
+		for (int y = start; y > Math.max(0, start - FLOOR_SEARCH); y--) {
+			pos.setY(y);
+			IBlockState state = world.getBlockState(pos);
+			Material material = state.getMaterial();
+			if (material.isLiquid() || !passesThrough(world, pos, state, material)) return y + 1;
+		}
+		return Math.max(0, start - FLOOR_SEARCH);
+	}
+
+	private static void apply(EntityPlayer player, Map<Potion, Integer> effects) {
+		for (Map.Entry<Potion, Integer> effect : effects.entrySet()) {
+			Potion potion = effect.getKey();
+			int amplifier = effect.getValue();
+			// a timed instant effect would hit every tick
+			if (potion.isInstant()) {
+				potion.affectEntity(null, null, player, amplifier, 1.0);
+				continue;
+			}
+			PotionEffect current = player.getActivePotionEffect(potion);
+			if (current != null && (current.getAmplifier() > amplifier
+					|| current.getAmplifier() == amplifier && current.getDuration() > CHECK_TICKS)) continue;
+			player.addPotionEffect(new PotionEffect(potion, DURATION, amplifier, true, false));
+		}
+	}
+}

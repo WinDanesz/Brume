@@ -138,7 +138,7 @@ public final class FogProfiles {
 			all.add(profile);
 		}
 		profiles = Collections.unmodifiableList(all);
-		byBiome = matchBiomes(localProfiles);
+		byBiome = FogProfile.matchBiomes(localProfiles);
 		areaProfiles = new int[areas.size()];
 		for (int i = 0; i < areaProfiles.length; i++) {
 			Integer index = serverIndex.get(areas.get(i).profile);
@@ -189,29 +189,6 @@ public final class FogProfiles {
 			result[i] = profile.allowedByStages(hasStage) && profile.allowedBySeason(seasonNow);
 		}
 		return result;
-	}
-
-	// An ID match beats a type match, which beats "*"; ties go to the first file alphabetically
-	private static Map<Biome, int[]> matchBiomes(List<FogProfile> loaded) {
-		Map<Biome, int[]> map = new IdentityHashMap<>();
-		for (Biome biome : ForgeRegistries.BIOMES) {
-			ResourceLocation id = biome.getRegistryName();
-			Set<String> types = new HashSet<>();
-			for (BiomeDictionary.Type type : BiomeDictionary.getTypes(biome)) types.add(type.getName());
-			List<Integer> matches = new ArrayList<>();
-			List<Integer> byType = new ArrayList<>();
-			List<Integer> byWildcard = new ArrayList<>();
-			for (int i = 0; i < loaded.size(); i++) {
-				FogProfile profile = loaded.get(i);
-				if (profile.biomeIds.contains(id)) matches.add(i);
-				else if (!Collections.disjoint(types, profile.biomeTypes)) byType.add(i);
-				else if (profile.allBiomes) byWildcard.add(i);
-			}
-			matches.addAll(byType);
-			matches.addAll(byWildcard);
-			if (!matches.isEmpty()) map.put(biome, matches.stream().mapToInt(Integer::intValue).toArray());
-		}
-		return map;
 	}
 
 	// Only profiles that apply here compete, so a Nether-only or cave profile can't hide a surface one

@@ -7,7 +7,7 @@ outside the biome.
 Each fog is a JSON profile that players and modpack makers can edit, and other mods can add their own. Brume ships
 two: low mist over swamps, and morning fog in the extreme hills that clears by about 8 am.
 
-Brume is client-only and isn't needed on servers.
+Brume works on the client alone. On a server it can also give players the potion effects of the fog they stand in.
 
 ## Requirements
 
@@ -58,6 +58,7 @@ A deleted default comes back on the next launch. To turn one off, set `"enabled"
 | `not_stages` | none | GameStages stages. The mist is hidden while the player has any of them. |
 | `seasons` | every season | Serene Seasons seasons the profile shows in, such as `["autumn"]`. See below. |
 | `season_multiplier` | none | Density multipliers by season, as `{"season": multiplier}`. See below. |
+| `effects` | none | Potion effects for players in the mist, as `{"potion": level}`, where 0 is level I. See below. |
 
 ### Time of day
 
@@ -185,6 +186,28 @@ affect `cave` profiles.
 In dimensions where Serene Seasons has no seasons, or without the mod or with Serene Seasons Integration turned off,
 both fields are ignored and the profile shows all year.
 
+### Effects
+
+`effects` gives players standing in the mist potion effects, which makes a fog more than a look: a toxic swamp, a
+thin-aired peak, a choking planet. Each potion ID maps to its level, where 0 is level I:
+
+```json
+"effects": {"minecraft:slowness": 1, "minecraft:mining_fatigue": 0, "minecraft:wither": 0}
+```
+
+Any potion works, including other mods' potions. Effects last about four seconds after you leave the mist, and
+don't replace a stronger effect of the same potion you already have. Instant ones such as `minecraft:instant_damage`
+hit once a second. They stop where the mist does: above its top, under a roof or down a cave for surface fog, and
+out in the open for `cave` fog. Mist that the time of day, the season or rain has thinned to nothing gives none,
+and stages and `seasons` hold effects back along with the mist.
+
+Effects are worked out by the server from its own copy of the profiles, so players can't edit them away. In single
+player that is the same folder. On a dedicated server Brume has to be installed on the server, and the server's
+`config/brume/profiles/` decides the effects while each player's own profiles decide what they see, so keep the
+two the same. `/brume reload` only reloads what you see; `/brume area reload` reloads the server's profiles and
+their effects, in single player too. Players without Brume, and players in creative or spectator mode, get no
+effects. Fog Effects in the settings turns them off.
+
 ### Overlaps
 
 When several profiles name the same biome, one that names it by ID wins over one that matches it by type, which
@@ -203,6 +226,7 @@ In Mods > Brume > Config, or `config/Brume.cfg`. If the fog costs too many frame
 | Patchiness | `1.0` | 0 is an even blanket everywhere, 1 is each profile's own `haze`, 2 is the patchiest. |
 | Sun Glow | `1.0` | Multiplies every profile's `sun_glow`. 0 turns the glow off. |
 | Sun Haze | `0.25` | A faint glow toward the low sun and moon over distant land, in every biome and without adding any fog. From 0 to 2; 0 turns it off. |
+| Fog Effects | `true` | Gives players the `effects` of the fog they stand in. On a server, the server's setting decides. |
 | GameStages Integration | `true` | Lets profiles use `stages` and `not_stages`. Off, the player counts as having no stages. |
 | Serene Seasons Integration | `true` | Lets profiles use `seasons` and `season_multiplier`. Off, both are ignored. |
 

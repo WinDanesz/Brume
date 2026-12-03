@@ -53,14 +53,19 @@ public class FogAreaManager extends WorldSavedData {
 
 	public static void loadProfiles() {
 		Map<String, JsonObject> loaded = new LinkedHashMap<>();
+		List<FogProfile> parsed = new ArrayList<>();
 		for (Map.Entry<String, JsonObject> entry : FogProfileFiles.read().entrySet()) {
 			try {
-				if (FogProfile.parse(entry.getKey(), entry.getValue()).enabled) loaded.put(entry.getKey(), entry.getValue());
+				FogProfile profile = FogProfile.parse(entry.getKey(), entry.getValue());
+				if (!profile.enabled) continue;
+				loaded.put(entry.getKey(), entry.getValue());
+				parsed.add(profile);
 			} catch (RuntimeException e) {
 				Brume.logger.error("Skipped fog profile {}.json: {}", entry.getKey(), e.getMessage());
 			}
 		}
 		profiles = loaded;
+		FogEffects.setProfiles(parsed);
 	}
 
 	public static Collection<String> profileNames() {
@@ -124,7 +129,7 @@ public class FogAreaManager extends WorldSavedData {
 	}
 
 	// Players without Brume, or with a vanilla client, never registered the channel
-	private static boolean hasBrume(EntityPlayerMP player) {
+	static boolean hasBrume(EntityPlayerMP player) {
 		if (player.connection == null) return false;
 		if (player.connection.getNetworkManager().isLocalChannel()) return true;
 		NetworkDispatcher dispatcher = NetworkDispatcher.get(player.connection.getNetworkManager());

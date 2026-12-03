@@ -3,6 +3,8 @@ package com.windanesz.brume;
 import com.windanesz.brume.command.CommandBrume;
 import com.windanesz.brume.fog.FogAreaManager;
 import com.windanesz.brume.fog.FogProfileFiles;
+import com.windanesz.brume.integration.gamestages.BrumeGameStagesIntegration;
+import com.windanesz.brume.integration.sereneseasons.BrumeSereneSeasonsIntegration;
 import com.windanesz.brume.packet.ModPacketHandler;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.SidedProxy;
@@ -35,7 +37,8 @@ public class Brume {
 	@Mod.EventHandler
 	public void preInit(FMLPreInitializationEvent event) {
 		logger = event.getModLog();
-		proxy.preInit();
+		BrumeGameStagesIntegration.init();
+		BrumeSereneSeasonsIntegration.init();
 	}
 
 	@Mod.EventHandler

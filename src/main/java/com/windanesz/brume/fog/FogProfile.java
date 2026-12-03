@@ -5,6 +5,9 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.MathHelper;
+import net.minecraft.world.biome.Biome;
+import net.minecraftforge.common.BiomeDictionary;
+import net.minecraftforge.fml.common.registry.ForgeRegistries;
 
 import javax.annotation.Nullable;
 import java.util.*;
@@ -36,7 +39,7 @@ public final class FogProfile {
 	}
 
 	private static final List<String> FIELDS = Arrays.asList("enabled", "biomes", "dimensions", "color", "night_color",
-			"density", "haze", "height_mode", "height", "top_y", "rain_multiplier", "dawn_multiplier", "sun_glow", "time_curve", "stages", "not_stages", "seasons", "season_multiplier");
+			"density", "haze", "height_mode", "height", "top_y", "rain_multiplier", "dawn_multiplier", "sun_glow", "time_curve", "stages", "not_stages", "seasons", "season_multiplier", "effects");
 	public final String name;
 	public final boolean enabled;
 	public final List<ResourceLocation> biomeIds;
@@ -65,6 +68,8 @@ public final class FogProfile {
 	private final float[] curveValues;
 	private final int[] seasonTimes;
 	private final float[] seasonValues;
+	// potion ID to amplifier, 0 being level I
+	public final Map<ResourceLocation, Integer> effects;
 
 	private FogProfile(String name, JsonObject json) {
 		this.name = name;
@@ -199,6 +204,21 @@ public final class FogProfile {
 			seasonTimes[n] = point.getKey();
 			seasonValues[n++] = point.getValue();
 		}
+
+		Map<ResourceLocation, Integer> effectMap = new LinkedHashMap<>();
+		if (json.has("effects")) {
+			JsonElement list = json.get("effects");
+			String expected = "potions mapped to levels like {\"minecraft:slowness\": 0}, where 0 is level I";
+			if (!list.isJsonObject()) throw wrongType("effects", expected, list);
+			for (Map.Entry<String, JsonElement> effect : list.getAsJsonObject().entrySet()) {
+				JsonElement level = effect.getValue();
+				if (!isNumber(level) || level.getAsFloat() != level.getAsInt() || level.getAsInt() < 0 || level.getAsInt() > 255) {
+					throw new IllegalArgumentException("\"effects\" levels must be whole numbers from 0 (level I) to 255, not " + level + " for \"" + effect.getKey() + "\"");
+				}
+				effectMap.put(new ResourceLocation(effect.getKey()), level.getAsInt());
+			}
+		}
+		effects = Collections.unmodifiableMap(effectMap);
 	}
 
 	private static String checkSeason(String key, String season) {
@@ -319,6 +339,48 @@ public final class FogProfile {
 		float f = ((t - times[prev]) % period + period) % period / span;
 		f = f * f * (3f - 2f * f);
 		return values[prev] + (values[next] - values[prev]) * f;
+	}
+
+	// Before rain, which only falls in some biomes. Cave fog never changes.
+	public float dryDensity(long timeOfDay, boolean sky, float seasonPosition) {
+		if (heightMode == HeightMode.CAVE) return density;
+		float d = density;
+		if (sky) {
+			// sunrise is at 23500
+			long fromSunrise = Math.abs(Math.floorMod(timeOfDay, (long) DAY_TICKS) - 23500L);
+			fromSunrise = Math.min(fromSunrise, DAY_TICKS - fromSunrise);
+			float f = MathHelper.clamp(fromSunrise / 1500f, 0f, 1f);
+			float dawn = 1f - f * f * (3f - 2f * f);
+			d *= (1f + (dawnMultiplier - 1f) * dawn) * timeMultiplier(timeOfDay);
+		}
+		return d * seasonMultiplier(seasonPosition);
+	}
+
+	public float rainFactor(float rain) {
+		return heightMode == HeightMode.CAVE ? 1f : 1f + (rainMultiplier - 1f) * rain;
+	}
+
+	// An ID match beats a type match, which beats "*"; ties go to the first in the list
+	public static Map<Biome, int[]> matchBiomes(List<FogProfile> profiles) {
+		Map<Biome, int[]> map = new IdentityHashMap<>();
+		for (Biome biome : ForgeRegistries.BIOMES) {
+			ResourceLocation id = biome.getRegistryName();
+			Set<String> types = new HashSet<>();
+			for (BiomeDictionary.Type type : BiomeDictionary.getTypes(biome)) types.add(type.getName());
+			List<Integer> matches = new ArrayList<>();
+			List<Integer> byType = new ArrayList<>();
+			List<Integer> byWildcard = new ArrayList<>();
+			for (int i = 0; i < profiles.size(); i++) {
+				FogProfile profile = profiles.get(i);
+				if (profile.biomeIds.contains(id)) matches.add(i);
+				else if (!Collections.disjoint(types, profile.biomeTypes)) byType.add(i);
+				else if (profile.allBiomes) byWildcard.add(i);
+			}
+			matches.addAll(byType);
+			matches.addAll(byWildcard);
+			if (!matches.isEmpty()) map.put(biome, matches.stream().mapToInt(Integer::intValue).toArray());
+		}
+		return map;
 	}
 
 	public boolean appliesIn(int dimension) {

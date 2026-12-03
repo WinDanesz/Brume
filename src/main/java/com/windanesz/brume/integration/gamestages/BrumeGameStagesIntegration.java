@@ -12,15 +12,14 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.relauncher.Side;
 
-@Mod.EventBusSubscriber(modid = Brume.MODID, value = Side.CLIENT)
+import javax.annotation.Nullable;
+import java.util.function.Predicate;
+
 public final class BrumeGameStagesIntegration {
 
 	public static final String GAMESTAGES_MOD_ID = "gamestages";
-	// Polling rather than StagesSyncedEvent also catches the config toggle and leaving a server
-	private static final int CHECK_TICKS = 20;
 
 	private static boolean loaded;
-	private static int ticks;
 
 	private BrumeGameStagesIntegration() {
 	} // no instances
@@ -37,14 +36,24 @@ public final class BrumeGameStagesIntegration {
 		return Settings.generalSettings.gamestages_integration && loaded;
 	}
 
-	@SubscribeEvent
-	public static void onClientTick(TickEvent.ClientTickEvent event) {
-		if (event.phase != TickEvent.Phase.END || !FogProfiles.usesStages() || ++ticks % CHECK_TICKS != 0) return;
-		EntityPlayer player = Minecraft.getMinecraft().player;
-		if (player == null || !enabled()) {
-			FogProfiles.updateStages(stage -> false);
-		} else {
-			FogProfiles.updateStages(stage -> GameStageHelper.hasStage(player, stage));
+	// Works on both sides: on the client GameStages reads the stages the server synced
+	public static Predicate<String> stagesOf(@Nullable EntityPlayer player) {
+		if (player == null || !enabled()) return stage -> false;
+		return stage -> GameStageHelper.hasStage(player, stage);
+	}
+
+	@Mod.EventBusSubscriber(modid = Brume.MODID, value = Side.CLIENT)
+	public static final class ClientEvents {
+
+		// Polling rather than StagesSyncedEvent also catches the config toggle and leaving a server
+		private static final int CHECK_TICKS = 20;
+
+		private static int ticks;
+
+		@SubscribeEvent
+		public static void onClientTick(TickEvent.ClientTickEvent event) {
+			if (event.phase != TickEvent.Phase.END || !FogProfiles.usesStages() || ++ticks % CHECK_TICKS != 0) return;
+			FogProfiles.updateStages(stagesOf(Minecraft.getMinecraft().player));
 		}
 	}
 }

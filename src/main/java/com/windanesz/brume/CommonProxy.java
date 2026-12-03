@@ -4,9 +4,6 @@ import com.windanesz.brume.packet.PacketSyncFogAreas;
 
 public class CommonProxy {
 
-	public void preInit() {
-	}
-
 	public void init() {
 	}
 
