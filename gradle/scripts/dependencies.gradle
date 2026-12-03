@@ -30,6 +30,10 @@ dependencies {
     compileOnly(rfg.deobf('net.darkhax.gamestages:GameStages-1.12.2:2.0.123')) {
         transitive = false
     }
+    // BMsrDMPq: Serene Seasons 1.2.18 for 1.12.2
+    compileOnly rfg.deobf('maven.modrinth:serene-seasons:BMsrDMPq')
+    runtimeOnly rfg.deobf('maven.modrinth:serene-seasons:BMsrDMPq')
+
     // to try stage-gated profiles in runClient
     runtimeOnly(rfg.deobf('net.darkhax.gamestages:GameStages-1.12.2:2.0.123')) {
         transitive = false

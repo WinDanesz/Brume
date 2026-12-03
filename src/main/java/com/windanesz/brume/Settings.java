@@ -55,6 +55,10 @@ public final class Settings {
         @Config.Name("GameStages Integration")
         @Config.Comment("Lets fog profiles show or hide their mist by the player's GameStages, through \"stages\" and \"not_stages\". When off, or without GameStages, the player counts as having no stages.")
         public boolean gamestages_integration = true;
+
+        @Config.Name("Serene Seasons Integration")
+        @Config.Comment("Lets fog profiles change with Serene Seasons' seasons, through \"seasons\" and \"season_multiplier\". When off, or without Serene Seasons, both are ignored.")
+        public boolean sereneseasons_integration = true;
     }
 
     @Mod.EventBusSubscriber(modid = Brume.MODID)

@@ -427,6 +427,7 @@ final class FogGrid {
 		long fromSunrise = Math.abs(timeOfDay - 23500L);
 		fromSunrise = Math.min(fromSunrise, FogProfile.DAY_TICKS - fromSunrise);
 		float dawn = sky ? 1f - smoothstep(0f, 1500f, fromSunrise) : 0f;
+		float season = FogProfiles.seasonPosition();
 
 		for (int n = 0; n < profiles.size(); n++) {
 			FogProfile p = profiles.get(n);
@@ -437,6 +438,7 @@ final class FogGrid {
 			}
 			float d = p.density * (1f + (p.dawnMultiplier - 1f) * dawn);
 			if (sky) d *= p.timeMultiplier(timeOfDay);
+			d *= p.seasonMultiplier(season);
 			// the world's rain strength is global, so dry biomes take the density without it
 			profileDryDensity[n] = MathHelper.clamp(d / FogProfile.MAX_DENSITY, 0f, 1f);
 			profileDensity[n] = MathHelper.clamp(d * (1f + (p.rainMultiplier - 1f) * rain) / FogProfile.MAX_DENSITY, 0f, 1f);

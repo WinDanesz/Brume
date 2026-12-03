@@ -56,6 +56,8 @@ A deleted default comes back on the next launch. To turn one off, set `"enabled"
 | `sun_glow` | `0.4` | How much the mist lights up toward the sun, and more faintly the moon, from 0 to 2. Strongest at sunrise and sunset. |
 | `stages` | none | GameStages stages. The mist only shows while the player has at least one of them. See below. |
 | `not_stages` | none | GameStages stages. The mist is hidden while the player has any of them. |
+| `seasons` | every season | Serene Seasons seasons the profile shows in, such as `["autumn"]`. See below. |
+| `season_multiplier` | none | Density multipliers by season, as `{"season": multiplier}`. See below. |
 
 ### Time of day
 
@@ -153,6 +155,36 @@ added or removed. While a profile is held back, the next profile that matches th
 `/brume info` lists the held-back profiles where you stand. Without GameStages, or with GameStages Integration
 turned off, the player counts as having no stages.
 
+### Seasons
+
+With [Serene Seasons](https://www.curseforge.com/minecraft/mc-mods/serene-seasons) installed, a profile can follow
+the year. `season_multiplier` thickens or thins the mist by season, easing smoothly from one to the next, and a
+season you leave out stays at 1. This swamp mist is thickest in autumn and thin in summer:
+
+```json
+"season_multiplier": {"summer": 0.5, "autumn": 1.6, "winter": 1.2}
+```
+
+`seasons` shows the profile only in the listed seasons. While it is held back, the next profile that matches the
+biome takes its place, so an autumn-only swamp profile can take over from the usual one for a season:
+
+```json
+{
+  "biomes": ["type:SWAMP"],
+  "seasons": ["autumn"],
+  "color": "#A08A6A",
+  "density": 0.14
+}
+```
+
+Both take `spring`, `summer`, `autumn` and `winter`, or a part of one such as `early_autumn`, `mid_autumn` or
+`late_autumn`. For biomes that Serene Seasons gives tropical seasons, use `wet` and `dry`, or `early_wet` to
+`late_dry`. A `season_multiplier` can't mix the two, so give tropical biomes their own profile. Seasons don't
+affect `cave` profiles.
+
+In dimensions where Serene Seasons has no seasons, or without the mod or with Serene Seasons Integration turned off,
+both fields are ignored and the profile shows all year.
+
 ### Overlaps
 
 When several profiles name the same biome, one that names it by ID wins over one that matches it by type, which
@@ -172,12 +204,13 @@ In Mods > Brume > Config, or `config/Brume.cfg`. If the fog costs too many frame
 | Sun Glow | `1.0` | Multiplies every profile's `sun_glow`. 0 turns the glow off. |
 | Sun Haze | `0.25` | A faint glow toward the low sun and moon over distant land, in every biome and without adding any fog. From 0 to 2; 0 turns it off. |
 | GameStages Integration | `true` | Lets profiles use `stages` and `not_stages`. Off, the player counts as having no stages. |
+| Serene Seasons Integration | `true` | Lets profiles use `seasons` and `season_multiplier`. Off, both are ignored. |
 
 ## Commands
 
 - `/brume reload` re-reads every profile.
-- `/brume info` shows your biome, the profile that applies to it, any profiles held back by GameStages, and whether
-  Brume is drawing.
+- `/brume info` shows your biome, the profile that applies to it, any profiles held back by stages or the season,
+  the current season, and whether Brume is drawing.
 
 ## For mod authors
 

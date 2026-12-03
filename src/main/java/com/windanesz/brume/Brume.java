@@ -15,7 +15,7 @@ import org.apache.logging.log4j.Logger;
 
 // Either side works alone: a server without Brume just has no fog areas, and players without it see no fog
 @Mod(modid = Tags.MOD_ID, name = Tags.MOD_NAME, version = Tags.VERSION,
-		dependencies = "after:gamestages", acceptableRemoteVersions = "*", acceptedMinecraftVersions = "[1.12.2]")
+		dependencies = "after:gamestages;after:sereneseasons", acceptableRemoteVersions = "*", acceptedMinecraftVersions = "[1.12.2]")
 public class Brume {
 
 	public static final String MODID = Tags.MOD_ID;

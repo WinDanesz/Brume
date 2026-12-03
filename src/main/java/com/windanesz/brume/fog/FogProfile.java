@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.MathHelper;
 
+import javax.annotation.Nullable;
 import java.util.*;
 import java.util.function.Predicate;
 
@@ -17,9 +18,25 @@ public final class FogProfile {
 	// heights get 10 bits in a packed fog grid column; Expanded World Height goes up to 512
 	public static final int MAX_HEIGHT = 1024;
 	public static final int DAY_TICKS = 24000;
+	// Serene Seasons' twelve sub-seasons, 100 units each
+	public static final int SEASON_CYCLE = 1200;
+	private static final String[] SEASONS = {"spring", "summer", "autumn", "winter"};
+	private static final String[] PHASES = {"early_", "mid_", "late_"};
+	private static final String[] TROPICAL = {"early_dry", "mid_dry", "late_dry", "early_wet", "mid_wet", "late_wet"};
+	// where in the cycle each season name peaks
+	private static final Map<String, Integer> SEASON_POINTS = new LinkedHashMap<>();
+
+	static {
+		for (int s = 0; s < 4; s++) SEASON_POINTS.put(SEASONS[s], s * 300 + 150);
+		for (int i = 0; i < 12; i++) SEASON_POINTS.put(PHASES[i % 3] + SEASONS[i / 3], i * 100 + 50);
+		SEASON_POINTS.put("dry", 600);
+		SEASON_POINTS.put("wet", 0);
+		// each tropical season spans two sub-seasons, so they peak on the boundaries; mid_wet straddles the new year
+		for (int t = 0; t < 6; t++) SEASON_POINTS.put(TROPICAL[t], (2 * t + 4) % 12 * 100);
+	}
 
 	private static final List<String> FIELDS = Arrays.asList("enabled", "biomes", "dimensions", "color", "night_color",
-			"density", "haze", "height_mode", "height", "top_y", "rain_multiplier", "dawn_multiplier", "sun_glow", "time_curve", "stages", "not_stages");
+			"density", "haze", "height_mode", "height", "top_y", "rain_multiplier", "dawn_multiplier", "sun_glow", "time_curve", "stages", "not_stages", "seasons", "season_multiplier");
 	public final String name;
 	public final boolean enabled;
 	public final List<ResourceLocation> biomeIds;
@@ -32,6 +49,7 @@ public final class FogProfile {
 	// GameStages: shown only with one of stages (if any), hidden with any of notStages
 	public final List<String> stages;
 	public final List<String> notStages;
+	public final List<String> seasons;
 	public final float[] color;
 	public final float[] nightColor;
 	public final float density;
@@ -45,6 +63,8 @@ public final class FogProfile {
 	// time_curve, sorted by tick
 	private final int[] curveTimes;
 	private final float[] curveValues;
+	private final int[] seasonTimes;
+	private final float[] seasonValues;
 
 	private FogProfile(String name, JsonObject json) {
 		this.name = name;
@@ -81,6 +101,11 @@ public final class FogProfile {
 		dimensions = Collections.unmodifiableList(dims);
 		stages = Collections.unmodifiableList(getStrings(json, "stages", "a list of stage names like [\"act_two\"]"));
 		notStages = Collections.unmodifiableList(getStrings(json, "not_stages", "a list of stage names like [\"act_two\"]"));
+		List<String> seasonList = new ArrayList<>();
+		for (String season : getStrings(json, "seasons", "a list of seasons like [\"autumn\", \"wet\"]")) {
+			seasonList.add(checkSeason("seasons", season));
+		}
+		seasons = Collections.unmodifiableList(seasonList);
 
 		color = parseColor("color", getString(json, "color", "#A8A8B0"));
 		nightColor = json.has("night_color") ? parseColor("night_color", getString(json, "night_color", null))
@@ -140,6 +165,66 @@ public final class FogProfile {
 			curveTimes[n] = point.getKey();
 			curveValues[n++] = point.getValue();
 		}
+
+		TreeMap<Integer, Float> seasonCurve = new TreeMap<>();
+		if (json.has("season_multiplier")) {
+			JsonElement points = json.get("season_multiplier");
+			if (!points.isJsonObject()) throw wrongType("season_multiplier", "an object like {\"autumn\": 1.5}", points);
+			boolean temperate = false, tropical = false;
+			Set<String> named = new HashSet<>();
+			for (Map.Entry<String, JsonElement> point : points.getAsJsonObject().entrySet()) {
+				String season = checkSeason("season_multiplier", point.getKey());
+				if (!isNumber(point.getValue()))
+					throw wrongType("season_multiplier", "seasons mapped to numbers like {\"autumn\": 1.5}", point.getValue());
+				String whole = wholeSeason(season);
+				if (whole.equals("wet") || whole.equals("dry")) tropical = true;
+				else temperate = true;
+				named.add(whole);
+				if (seasonCurve.put(SEASON_POINTS.get(season), Math.max(0f, point.getValue().getAsFloat())) != null) {
+					throw new IllegalArgumentException("season_multiplier names the same point twice, at \"" + point.getKey() + "\": a season peaks in its mid part");
+				}
+			}
+			if (temperate && tropical) {
+				throw new IllegalArgumentException("season_multiplier can't mix wet and dry with spring, summer, autumn and winter; give tropical biomes their own profile");
+			}
+			// a season left out stays at 1
+			for (String whole : tropical ? new String[]{"dry", "wet"} : SEASONS) {
+				if (!named.contains(whole)) seasonCurve.put(SEASON_POINTS.get(whole), 1f);
+			}
+		}
+		seasonTimes = new int[seasonCurve.size()];
+		seasonValues = new float[seasonCurve.size()];
+		n = 0;
+		for (Map.Entry<Integer, Float> point : seasonCurve.entrySet()) {
+			seasonTimes[n] = point.getKey();
+			seasonValues[n++] = point.getValue();
+		}
+	}
+
+	private static String checkSeason(String key, String season) {
+		String name = season.toLowerCase(Locale.ROOT);
+		if (!SEASON_POINTS.containsKey(name)) {
+			throw new IllegalArgumentException("\"" + key + "\" has an unknown season \"" + season + "\"; the seasons are " + String.join(", ", SEASON_POINTS.keySet()));
+		}
+		return name;
+	}
+
+	// "mid_autumn" -> "autumn", "early_wet" -> "wet"
+	private static String wholeSeason(String season) {
+		return season.substring(season.lastIndexOf('_') + 1);
+	}
+
+	// Every name that holds at this point of the cycle, from 0 (the start of early spring) to 1
+	public static Set<String> seasonNamesAt(float position) {
+		int sub = Math.floorMod((int) Math.floor(position * 12), 12);
+		// Serene Seasons' own formula
+		int tropical = ((sub + 11) / 2 + 5) % 6;
+		Set<String> names = new HashSet<>();
+		names.add(SEASONS[sub / 3]);
+		names.add(PHASES[sub % 3] + SEASONS[sub / 3]);
+		names.add(TROPICAL[tropical]);
+		names.add(tropical < 3 ? "dry" : "wet");
+		return names;
 	}
 
 	// Turns Gson's exceptions into an IllegalArgumentException with something readable for the log
@@ -210,20 +295,30 @@ public final class FogProfile {
 		return list;
 	}
 
-	// Eases between points, wrapping from the last one of the day round to the first
 	public float timeMultiplier(long timeOfDay) {
-		int count = curveTimes.length;
+		return ease(curveTimes, curveValues, DAY_TICKS, Math.floorMod(timeOfDay, (long) DAY_TICKS));
+	}
+
+	// position as for seasonNamesAt; below 0 when there are no seasons here
+	public float seasonMultiplier(float position) {
+		if (position < 0f) return 1f;
+		return ease(seasonTimes, seasonValues, SEASON_CYCLE, position * SEASON_CYCLE);
+	}
+
+	// Eases between points, wrapping from the last one round to the first
+	private static float ease(int[] times, float[] values, int period, float t) {
+		int count = times.length;
 		if (count == 0) return 1f;
-		if (count == 1) return curveValues[0];
-		int t = (int) Math.floorMod(timeOfDay, (long) DAY_TICKS);
+		if (count == 1) return values[0];
+		t = (t % period + period) % period;
 		int next = 0;
-		while (next < count && curveTimes[next] <= t) next++;
+		while (next < count && times[next] <= t) next++;
 		int prev = (next + count - 1) % count;
 		next %= count;
-		int span = Math.floorMod(curveTimes[next] - curveTimes[prev], DAY_TICKS);
-		float f = (float) Math.floorMod(t - curveTimes[prev], DAY_TICKS) / span;
+		int span = Math.floorMod(times[next] - times[prev], period);
+		float f = ((t - times[prev]) % period + period) % period / span;
 		f = f * f * (3f - 2f * f);
-		return curveValues[prev] + (curveValues[next] - curveValues[prev]) * f;
+		return values[prev] + (values[next] - values[prev]) * f;
 	}
 
 	public boolean appliesIn(int dimension) {
@@ -232,6 +327,15 @@ public final class FogProfile {
 
 	public boolean usesStages() {
 		return !stages.isEmpty() || !notStages.isEmpty();
+	}
+
+	public boolean usesSeasons() {
+		return !seasons.isEmpty() || seasonTimes.length > 0;
+	}
+
+	// null when there are no seasons here, and then the profile shows as if it had no "seasons"
+	public boolean allowedBySeason(@Nullable Set<String> now) {
+		return seasons.isEmpty() || now == null || !Collections.disjoint(seasons, now);
 	}
 
 	public boolean allowedByStages(Predicate<String> hasStage) {

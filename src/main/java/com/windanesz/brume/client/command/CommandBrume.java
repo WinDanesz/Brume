@@ -74,10 +74,16 @@ public class CommandBrume extends CommandBase {
 				sender.sendMessage(new TextComponentString("Fog areas here, the last one wins: " + String.join(", ", here)));
 			}
 			List<String> held = new ArrayList<>();
-			for (FogProfile p : FogProfiles.heldBackByStages(surfaceBiome, dimension, false)) held.add(p.name);
-			for (FogProfile p : FogProfiles.heldBackByStages(caveBiome, dimension, true)) held.add(p.name);
+			for (FogProfile p : FogProfiles.heldBack(surfaceBiome, dimension, false)) held.add(p.name);
+			for (FogProfile p : FogProfiles.heldBack(caveBiome, dimension, true)) held.add(p.name);
 			if (!held.isEmpty()) {
-				sender.sendMessage(new TextComponentString("Held back by GameStages: " + String.join(", ", held)));
+				sender.sendMessage(new TextComponentString("Held back by stages or the season: " + String.join(", ", held)));
+			}
+			float season = FogProfiles.seasonPosition();
+			if (season >= 0f) {
+				List<String> names = new ArrayList<>(FogProfile.seasonNamesAt(season));
+				Collections.sort(names);
+				sender.sendMessage(new TextComponentString("Season: " + String.join(", ", names)));
 			}
 			sender.sendMessage(new TextComponentString("Brume is " + FogRenderer.status() + "; " + FogProfiles.all().size() + " profiles loaded."));
 		} else {

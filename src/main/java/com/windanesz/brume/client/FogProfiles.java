@@ -7,6 +7,7 @@ import com.windanesz.brume.fog.FogArea;
 import com.windanesz.brume.fog.FogProfile;
 import com.windanesz.brume.fog.FogProfileFiles;
 import com.windanesz.brume.integration.gamestages.BrumeGameStagesIntegration;
+import com.windanesz.brume.integration.sereneseasons.BrumeSereneSeasonsIntegration;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.biome.Biome;
@@ -37,9 +38,13 @@ public final class FogProfiles {
 	private static int[] areaProfiles = new int[0];
 	private static boolean serverHasBrume;
 	private static Predicate<String> hasStage = stage -> false;
-	// per profile, whether the player's stages let it show
+	// below 0 when there are no seasons here
+	private static float seasonPosition = -1f;
+	@Nullable
+	private static Set<String> seasonNow;
+	// per profile, whether the player's stages and the season let it show
 	private static boolean[] allowed = new boolean[0];
-	private static boolean usesStages;
+	private static boolean usesStages, usesSeasons;
 	private static int generation;
 
 	private FogProfiles() {
@@ -84,6 +89,9 @@ public final class FogProfiles {
 	private static void warnAboutMissingMods(String source, FogProfile profile) {
 		if (profile.usesStages() && !BrumeGameStagesIntegration.isLoaded()) {
 			Brume.logger.warn("Fog profile {} uses stages, but GameStages isn't installed, so the player counts as having none", source);
+		}
+		if (profile.usesSeasons() && !BrumeSereneSeasonsIntegration.isLoaded()) {
+			Brume.logger.warn("Fog profile {} uses seasons, but Serene Seasons isn't installed, so they are ignored", source);
 		}
 	}
 
@@ -138,6 +146,7 @@ public final class FogProfiles {
 		}
 		allowed = computeAllowed(profiles);
 		usesStages = profiles.stream().anyMatch(FogProfile::usesStages);
+		usesSeasons = profiles.stream().anyMatch(FogProfile::usesSeasons);
 		generation++;
 	}
 
@@ -145,8 +154,22 @@ public final class FogProfiles {
 		return usesStages;
 	}
 
+	public static boolean usesSeasons() {
+		return usesSeasons;
+	}
+
+	public static float seasonPosition() {
+		return seasonPosition;
+	}
+
 	public static void updateStages(Predicate<String> hasStage) {
 		FogProfiles.hasStage = hasStage;
+		refreshAllowed();
+	}
+
+	public static void updateSeason(float position) {
+		seasonPosition = position;
+		seasonNow = position < 0f ? null : FogProfile.seasonNamesAt(position);
 		refreshAllowed();
 	}
 
@@ -163,7 +186,7 @@ public final class FogProfiles {
 		boolean[] result = new boolean[profiles.size()];
 		for (int i = 0; i < result.length; i++) {
 			FogProfile profile = profiles.get(i);
-			result[i] = profile.allowedByStages(hasStage);
+			result[i] = profile.allowedByStages(hasStage) && profile.allowedBySeason(seasonNow);
 		}
 		return result;
 	}
@@ -203,7 +226,7 @@ public final class FogProfiles {
 		return -1;
 	}
 
-	// The newest area wins; one held back by stages lets the next one, or the biome, show instead.
+	// The newest area wins; one held back by stages or the season lets the next one, or the biome, show instead.
 	// -1 for none, else an index into all()
 	public static int areaIndexAt(int dimension, int x, int z, boolean cave) {
 		for (int a = areas.size() - 1; a >= 0; a--) {
@@ -231,7 +254,7 @@ public final class FogProfiles {
 		return serverHasBrume;
 	}
 
-	public static List<FogProfile> heldBackByStages(Biome biome, int dimension, boolean cave) {
+	public static List<FogProfile> heldBack(Biome biome, int dimension, boolean cave) {
 		int[] matches = byBiome.get(biome);
 		if (matches == null) return Collections.emptyList();
 		List<FogProfile> held = new ArrayList<>();
