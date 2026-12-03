@@ -1,8 +1,9 @@
 package com.windanesz.brume.client.command;
 
-import com.windanesz.brume.client.FogProfile;
 import com.windanesz.brume.client.FogProfiles;
 import com.windanesz.brume.client.FogRenderer;
+import com.windanesz.brume.fog.FogArea;
+import com.windanesz.brume.fog.FogProfile;
 import net.minecraft.client.Minecraft;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.CommandException;
@@ -20,6 +21,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
+// Fog areas live on the server, so "area" is passed on to the server's own /brume
 public class CommandBrume extends CommandBase {
 
 	@Override
@@ -29,7 +31,7 @@ public class CommandBrume extends CommandBase {
 
 	@Override
 	public String getUsage(ICommandSender sender) {
-		return "/brume <reload|info>";
+		return "/brume <reload|info|area>";
 	}
 
 	@Override
@@ -39,6 +41,11 @@ public class CommandBrume extends CommandBase {
 
 	@Override
 	public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+		if (args.length >= 1 && args[0].equals("area")) {
+			if (!FogProfiles.serverHasBrume()) throw new CommandException("This server doesn't have Brume, so it has no fog areas");
+			Minecraft.getMinecraft().player.sendChatMessage("/brume " + String.join(" ", args));
+			return;
+		}
 		if (args.length != 1) throw new WrongUsageException(getUsage(sender));
 		if (args[0].equals("reload")) {
 			FogProfiles.load();
@@ -51,12 +58,21 @@ public class CommandBrume extends CommandBase {
 			Biome surfaceBiome = mc.world.getBiome(new BlockPos(eye.getX(), 0, eye.getZ()));
 			Biome caveBiome = mc.world.getBiome(eye);
 			int dimension = mc.world.provider.getDimension();
-			FogProfile surface = FogProfiles.get(surfaceBiome, dimension, false);
-			FogProfile cave = FogProfiles.get(caveBiome, dimension, true);
+			int surfaceArea = FogProfiles.areaIndexAt(dimension, eye.getX(), eye.getZ(), false);
+			int caveArea = FogProfiles.areaIndexAt(dimension, eye.getX(), eye.getZ(), true);
+			FogProfile surface = surfaceArea >= 0 ? FogProfiles.all().get(surfaceArea) : FogProfiles.get(surfaceBiome, dimension, false);
+			FogProfile cave = caveArea >= 0 ? FogProfiles.all().get(caveArea) : FogProfiles.get(caveBiome, dimension, true);
 			String biomes = surfaceBiome == caveBiome ? "Biome: " + surfaceBiome.getRegistryName()
 					: "Surface biome: " + surfaceBiome.getRegistryName() + ", cave biome: " + caveBiome.getRegistryName();
 			sender.sendMessage(new TextComponentString(biomes + ", surface fog: " + (surface == null ? "none" : surface.name)
 					+ ", cave fog: " + (cave == null ? "none" : cave.name)));
+			List<String> here = new ArrayList<>();
+			for (FogArea area : FogProfiles.areasAt(dimension, eye.getX(), eye.getZ())) {
+				here.add(area.name + " (" + area.profile + (FogProfiles.hasAreaProfile(area) ? "" : ", which the server didn't send") + ")");
+			}
+			if (!here.isEmpty()) {
+				sender.sendMessage(new TextComponentString("Fog areas here, the last one wins: " + String.join(", ", here)));
+			}
 			List<String> held = new ArrayList<>();
 			for (FogProfile p : FogProfiles.heldBackByStages(surfaceBiome, dimension, false)) held.add(p.name);
 			for (FogProfile p : FogProfiles.heldBackByStages(caveBiome, dimension, true)) held.add(p.name);
@@ -71,6 +87,7 @@ public class CommandBrume extends CommandBase {
 
 	@Override
 	public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender, String[] args, @Nullable BlockPos targetPos) {
+		// "area" and what follows come from the server's /brume, when it has one and the player may use it
 		return args.length == 1 ? getListOfStringsMatchingLastWord(args, Arrays.asList("reload", "info")) : Collections.emptyList();
 	}
 }

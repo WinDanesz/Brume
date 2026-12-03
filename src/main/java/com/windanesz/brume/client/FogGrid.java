@@ -1,5 +1,6 @@
 package com.windanesz.brume.client;
 
+import com.windanesz.brume.fog.FogProfile;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import net.minecraft.block.Block;
@@ -27,8 +28,7 @@ final class FogGrid {
 
 	static final int COLUMN = 4;
 	static final float MAX_THINNING = 0.25f;
-	// heights get 10 bits in a packed column; Expanded World Height goes up to 512
-	static final int MAX_HEIGHT = 1024;
+	static final int MAX_HEIGHT = FogProfile.MAX_HEIGHT;
 	static final int MAX_PROFILES = (1 << 9) - 1;
 	// below this the shader skips a cell, so the slab bounds skip it too
 	static final float MIN_DENSITY = 0.004f;
@@ -454,7 +454,8 @@ final class FogGrid {
 		// not getHeight: glass lets light through, so the light height map would put the floor under a glass roof
 		int top = MathHelper.clamp(world.getPrecipitationHeight(pos).getY(), 0, worldTop - 1);
 		Biome biome = world.getBiome(pos);
-		int index = FogProfiles.indexOf(biome, dimension, false);
+		int index = FogProfiles.areaIndexAt(dimension, x, z, false);
+		if (index < 0) index = FogProfiles.indexOf(biome, dimension, false);
 		if (index < 0) return pack(0, top, top, false, false);
 		FogProfile profile = profiles.get(index);
 		boolean dry = !biome.canRain() && !biome.getEnableSnow();
@@ -485,7 +486,8 @@ final class FogGrid {
 		Chunk chunk = world.getChunkProvider().getLoadedChunk(x >> 4, z >> 4);
 		if (chunk == null || chunk.isEmpty()) return -1;
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(x, sampleY, z);
-		int index = FogProfiles.indexOf(world.getBiome(pos), dimension, true);
+		int index = FogProfiles.areaIndexAt(dimension, x, z, true);
+		if (index < 0) index = FogProfiles.indexOf(world.getBiome(pos), dimension, true);
 		if (index < 0) return 0;
 
 		// air above the ground is open sky, not cave, even under a tree

@@ -1,4 +1,4 @@
-package com.windanesz.brume.client;
+package com.windanesz.brume.fog;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -14,6 +14,8 @@ public final class FogProfile {
 	// Both go into 8-bit textures as a fraction of these
 	public static final float MAX_DENSITY = 0.5f;
 	public static final float MAX_SUN_GLOW = 2f;
+	// heights get 10 bits in a packed fog grid column; Expanded World Height goes up to 512
+	public static final int MAX_HEIGHT = 1024;
 	public static final int DAY_TICKS = 24000;
 
 	private static final List<String> FIELDS = Arrays.asList("enabled", "biomes", "dimensions", "color", "night_color",
@@ -107,7 +109,7 @@ public final class FogProfile {
 		if (heightMode == HeightMode.ABSOLUTE && !json.has("top_y")) {
 			throw new IllegalArgumentException("height_mode \"absolute\" needs a \"top_y\"");
 		}
-		topY = MathHelper.clamp(getFloat(json, "top_y", 64f), 1f, FogGrid.MAX_HEIGHT);
+		topY = MathHelper.clamp(getFloat(json, "top_y", 64f), 1f, MAX_HEIGHT);
 		rainMultiplier = Math.max(0f, getFloat(json, "rain_multiplier", 1f));
 		dawnMultiplier = Math.max(0f, getFloat(json, "dawn_multiplier", 1f));
 		sunGlow = MathHelper.clamp(getFloat(json, "sun_glow", 0.4f), 0f, MAX_SUN_GLOW);

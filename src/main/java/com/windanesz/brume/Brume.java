@@ -1,18 +1,20 @@
 package com.windanesz.brume;
 
-import com.windanesz.brume.client.FogProfiles;
-import com.windanesz.brume.client.FogRenderer;
-import com.windanesz.brume.client.command.CommandBrume;
-import com.windanesz.brume.integration.gamestages.BrumeGameStagesIntegration;
-import net.minecraftforge.client.ClientCommandHandler;
+import com.windanesz.brume.command.CommandBrume;
+import com.windanesz.brume.fog.FogAreaManager;
+import com.windanesz.brume.fog.FogProfileFiles;
+import com.windanesz.brume.packet.ModPacketHandler;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.SidedProxy;
 import net.minecraftforge.fml.common.event.FMLInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLInterModComms;
 import net.minecraftforge.fml.common.event.FMLLoadCompleteEvent;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
+import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
 import org.apache.logging.log4j.Logger;
 
-@Mod(modid = Tags.MOD_ID, name = Tags.MOD_NAME, version = Tags.VERSION, clientSideOnly = true,
+// Either side works alone: a server without Brume just has no fog areas, and players without it see no fog
+@Mod(modid = Tags.MOD_ID, name = Tags.MOD_NAME, version = Tags.VERSION,
 		dependencies = "after:gamestages", acceptableRemoteVersions = "*", acceptedMinecraftVersions = "[1.12.2]")
 public class Brume {
 
@@ -27,28 +29,37 @@ public class Brume {
 	@Mod.Instance(Tags.MOD_ID)
 	public static Brume instance;
 
+	@SidedProxy(clientSide = "com.windanesz.brume.client.ClientProxy", serverSide = "com.windanesz.brume.CommonProxy")
+	public static CommonProxy proxy;
+
 	@Mod.EventHandler
 	public void preInit(FMLPreInitializationEvent event) {
 		logger = event.getModLog();
-		BrumeGameStagesIntegration.init();
+		proxy.preInit();
 	}
 
 	@Mod.EventHandler
 	public void init(FMLInitializationEvent event) {
-		ClientCommandHandler.instance.registerCommand(new CommandBrume());
-		FogRenderer.init();
+		ModPacketHandler.initPackets();
+		proxy.init();
 	}
 
 	@Mod.EventHandler
 	public void receiveMessages(FMLInterModComms.IMCEvent event) {
-		FogProfiles.receiveMessages(event.getMessages());
+		FogProfileFiles.receiveMessages(event.getMessages());
 	}
 
 	// Cave biome mods add the CAVE type late, so match biomes only once every mod is done
 	@Mod.EventHandler
 	public void loadComplete(FMLLoadCompleteEvent event) {
 		// messages sent during postInit miss the IMC event
-		FogProfiles.receiveMessages(FMLInterModComms.fetchRuntimeMessages(this));
-		FogProfiles.load();
+		FogProfileFiles.receiveMessages(FMLInterModComms.fetchRuntimeMessages(this));
+		proxy.loadProfiles();
+	}
+
+	@Mod.EventHandler
+	public void serverStarting(FMLServerStartingEvent event) {
+		FogAreaManager.loadProfiles();
+		event.registerServerCommand(new CommandBrume());
 	}
 }

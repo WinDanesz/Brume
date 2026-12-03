@@ -2,6 +2,7 @@ package com.windanesz.brume.client;
 
 import com.windanesz.brume.Brume;
 import com.windanesz.brume.Settings;
+import com.windanesz.brume.fog.FogProfile;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
