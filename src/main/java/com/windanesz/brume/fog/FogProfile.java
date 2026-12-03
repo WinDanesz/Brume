@@ -38,10 +38,15 @@ public final class FogProfile {
 		for (int t = 0; t < 6; t++) SEASON_POINTS.put(TROPICAL[t], (2 * t + 4) % 12 * 100);
 	}
 
-	private static final List<String> FIELDS = Arrays.asList("enabled", "biomes", "dimensions", "color", "night_color",
-			"density", "haze", "height_mode", "height", "top_y", "rain_multiplier", "dawn_multiplier", "sun_glow", "time_curve", "stages", "not_stages", "seasons", "season_multiplier", "effects");
+	// Hyxcate's lunar and solar events
+	public static final List<String> EVENTS = Collections.unmodifiableList(Arrays.asList("full_moon", "blue_moon", "blood_moon",
+			"star_shower", "red_giant", "grim_eclipse"));
+
+	private static final List<String> FIELDS = Arrays.asList("enabled", "priority", "biomes", "dimensions", "color", "night_color",
+			"density", "haze", "height_mode", "height", "top_y", "rain_multiplier", "dawn_multiplier", "sun_glow", "time_curve", "stages", "not_stages", "seasons", "season_multiplier", "events", "event_multiplier", "effects");
 	public final String name;
 	public final boolean enabled;
+	public final int priority;
 	public final List<ResourceLocation> biomeIds;
 	// Names, not Types: Type.getType would register a new type for every typo
 	public final List<String> biomeTypes;
@@ -53,6 +58,7 @@ public final class FogProfile {
 	public final List<String> stages;
 	public final List<String> notStages;
 	public final List<String> seasons;
+	public final List<String> events;
 	public final float[] color;
 	public final float[] nightColor;
 	public final float density;
@@ -68,6 +74,7 @@ public final class FogProfile {
 	private final float[] curveValues;
 	private final int[] seasonTimes;
 	private final float[] seasonValues;
+	private final Map<String, Float> eventMultipliers;
 	// potion ID to amplifier, 0 being level I
 	public final Map<ResourceLocation, Integer> effects;
 
@@ -81,6 +88,13 @@ public final class FogProfile {
 			}
 		}
 		enabled = getBoolean(json, "enabled", true);
+		if (json.has("priority")) {
+			JsonElement element = json.get("priority");
+			if (!isNumber(element) || element.getAsFloat() != element.getAsInt()) throw wrongType("priority", "a whole number", element);
+			priority = element.getAsInt();
+		} else {
+			priority = 0;
+		}
 
 		List<ResourceLocation> ids = new ArrayList<>();
 		List<String> types = new ArrayList<>();
@@ -111,6 +125,11 @@ public final class FogProfile {
 			seasonList.add(checkSeason("seasons", season));
 		}
 		seasons = Collections.unmodifiableList(seasonList);
+		List<String> eventList = new ArrayList<>();
+		for (String event : getStrings(json, "events", "a list of events like [\"blood_moon\"]")) {
+			eventList.add(checkEvent("events", event));
+		}
+		events = Collections.unmodifiableList(eventList);
 
 		color = parseColor("color", getString(json, "color", "#A8A8B0"));
 		nightColor = json.has("night_color") ? parseColor("night_color", getString(json, "night_color", null))
@@ -205,6 +224,21 @@ public final class FogProfile {
 			seasonValues[n++] = point.getValue();
 		}
 
+		Map<String, Float> eventMap = new LinkedHashMap<>();
+		if (json.has("event_multiplier")) {
+			JsonElement points = json.get("event_multiplier");
+			if (!points.isJsonObject()) throw wrongType("event_multiplier", "an object like {\"blood_moon\": 2}", points);
+			for (Map.Entry<String, JsonElement> point : points.getAsJsonObject().entrySet()) {
+				String event = checkEvent("event_multiplier", point.getKey());
+				if (!isNumber(point.getValue()))
+					throw wrongType("event_multiplier", "events mapped to numbers like {\"blood_moon\": 2}", point.getValue());
+				if (eventMap.put(event, Math.max(0f, point.getValue().getAsFloat())) != null) {
+					throw new IllegalArgumentException("event_multiplier names \"" + event + "\" twice");
+				}
+			}
+		}
+		eventMultipliers = Collections.unmodifiableMap(eventMap);
+
 		Map<ResourceLocation, Integer> effectMap = new LinkedHashMap<>();
 		if (json.has("effects")) {
 			JsonElement list = json.get("effects");
@@ -225,6 +259,14 @@ public final class FogProfile {
 		String name = season.toLowerCase(Locale.ROOT);
 		if (!SEASON_POINTS.containsKey(name)) {
 			throw new IllegalArgumentException("\"" + key + "\" has an unknown season \"" + season + "\"; the seasons are " + String.join(", ", SEASON_POINTS.keySet()));
+		}
+		return name;
+	}
+
+	private static String checkEvent(String key, String event) {
+		String name = event.toLowerCase(Locale.ROOT);
+		if (!EVENTS.contains(name)) {
+			throw new IllegalArgumentException("\"" + key + "\" has an unknown event \"" + event + "\"; the events are " + String.join(", ", EVENTS));
 		}
 		return name;
 	}
@@ -325,6 +367,27 @@ public final class FogProfile {
 		return ease(seasonTimes, seasonValues, SEASON_CYCLE, position * SEASON_CYCLE);
 	}
 
+	// weights holds each running event, from 0 as it fades in to 1
+	public float eventMultiplier(Map<String, Float> weights) {
+		float m = 1f;
+		for (Map.Entry<String, Float> event : eventMultipliers.entrySet()) {
+			Float weight = weights.get(event.getKey());
+			if (weight != null) m *= 1f + (event.getValue() - 1f) * weight;
+		}
+		return m;
+	}
+
+	// A profile that waits for events fades in and out with them
+	public float eventPresence(Map<String, Float> weights) {
+		if (events.isEmpty()) return 1f;
+		float presence = 0f;
+		for (String event : events) {
+			Float weight = weights.get(event);
+			if (weight != null) presence = Math.max(presence, weight);
+		}
+		return presence;
+	}
+
 	// Eases between points, wrapping from the last one round to the first
 	private static float ease(int[] times, float[] values, int period, float t) {
 		int count = times.length;
@@ -342,8 +405,8 @@ public final class FogProfile {
 	}
 
 	// Before rain, which only falls in some biomes. Cave fog never changes.
-	public float dryDensity(long timeOfDay, boolean sky, float seasonPosition) {
-		if (heightMode == HeightMode.CAVE) return density;
+	public float dryDensity(long timeOfDay, boolean sky, float seasonPosition, Map<String, Float> events) {
+		if (heightMode == HeightMode.CAVE) return density * eventPresence(events);
 		float d = density;
 		if (sky) {
 			// sunrise is at 23500
@@ -353,34 +416,42 @@ public final class FogProfile {
 			float dawn = 1f - f * f * (3f - 2f * f);
 			d *= (1f + (dawnMultiplier - 1f) * dawn) * timeMultiplier(timeOfDay);
 		}
-		return d * seasonMultiplier(seasonPosition);
+		return d * seasonMultiplier(seasonPosition) * eventMultiplier(events) * eventPresence(events);
 	}
 
 	public float rainFactor(float rain) {
 		return heightMode == HeightMode.CAVE ? 1f : 1f + (rainMultiplier - 1f) * rain;
 	}
 
-	// An ID match beats a type match, which beats "*"; ties go to the first in the list
 	public static Map<Biome, int[]> matchBiomes(List<FogProfile> profiles) {
 		Map<Biome, int[]> map = new IdentityHashMap<>();
 		for (Biome biome : ForgeRegistries.BIOMES) {
 			ResourceLocation id = biome.getRegistryName();
 			Set<String> types = new HashSet<>();
 			for (BiomeDictionary.Type type : BiomeDictionary.getTypes(biome)) types.add(type.getName());
+			int[] level = new int[profiles.size()];
 			List<Integer> matches = new ArrayList<>();
-			List<Integer> byType = new ArrayList<>();
-			List<Integer> byWildcard = new ArrayList<>();
 			for (int i = 0; i < profiles.size(); i++) {
 				FogProfile profile = profiles.get(i);
-				if (profile.biomeIds.contains(id)) matches.add(i);
-				else if (!Collections.disjoint(types, profile.biomeTypes)) byType.add(i);
-				else if (profile.allBiomes) byWildcard.add(i);
+				if (profile.biomeIds.contains(id)) level[i] = 0;
+				else if (!Collections.disjoint(types, profile.biomeTypes)) level[i] = 1;
+				else if (profile.allBiomes) level[i] = 2;
+				else continue;
+				matches.add(i);
 			}
-			matches.addAll(byType);
-			matches.addAll(byWildcard);
+			sortMatches(profiles, matches, level);
 			if (!matches.isEmpty()) map.put(biome, matches.stream().mapToInt(Integer::intValue).toArray());
 		}
 		return map;
+	}
+
+	// The highest "priority" wins. Then an ID match (level 0) beats a type match (1), which beats "*" (2). Among equal
+	// matches a profile that only shows during events comes first, so it takes over while one runs. Other ties go to
+	// the first in the list.
+	static void sortMatches(List<FogProfile> profiles, List<Integer> matches, int[] level) {
+		matches.sort(Comparator.comparingInt((Integer i) -> profiles.get(i).priority).reversed()
+				.thenComparingInt(i -> level[i])
+				.thenComparing(i -> profiles.get(i).events.isEmpty()));
 	}
 
 	public boolean appliesIn(int dimension) {
@@ -398,6 +469,15 @@ public final class FogProfile {
 	// null when there are no seasons here, and then the profile shows as if it had no "seasons"
 	public boolean allowedBySeason(@Nullable Set<String> now) {
 		return seasons.isEmpty() || now == null || !Collections.disjoint(seasons, now);
+	}
+
+	public boolean usesEvents() {
+		return !events.isEmpty() || !eventMultipliers.isEmpty();
+	}
+
+	// Unlike seasons, no events at all (or no Hyxcate) keeps an event profile hidden
+	public boolean allowedByEvent(Set<String> running) {
+		return events.isEmpty() || !Collections.disjoint(events, running);
 	}
 
 	public boolean allowedByStages(Predicate<String> hasStage) {

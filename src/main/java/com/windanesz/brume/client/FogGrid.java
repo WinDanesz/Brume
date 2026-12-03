@@ -419,7 +419,7 @@ final class FogGrid {
 
 		for (int n = 0; n < profiles.size(); n++) {
 			FogProfile p = profiles.get(n);
-			float d = p.dryDensity(timeOfDay, sky, season);
+			float d = p.dryDensity(timeOfDay, sky, season, FogProfiles.eventWeights());
 			if (p.heightMode == FogProfile.HeightMode.CAVE) {
 				profileDensity[n] = profileDryDensity[n] = MathHelper.clamp(d / FogProfile.MAX_DENSITY, 0f, 1f);
 				System.arraycopy(p.color, 0, profileColor[n], 0, 3);

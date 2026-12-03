@@ -4,6 +4,7 @@ import com.windanesz.brume.command.CommandBrume;
 import com.windanesz.brume.fog.FogAreaManager;
 import com.windanesz.brume.fog.FogProfileFiles;
 import com.windanesz.brume.integration.gamestages.BrumeGameStagesIntegration;
+import com.windanesz.brume.integration.hyxcate.BrumeHyxcateIntegration;
 import com.windanesz.brume.integration.sereneseasons.BrumeSereneSeasonsIntegration;
 import com.windanesz.brume.packet.ModPacketHandler;
 import net.minecraftforge.fml.common.Mod;
@@ -17,7 +18,7 @@ import org.apache.logging.log4j.Logger;
 
 // Either side works alone: a server without Brume just has no fog areas, and players without it see no fog
 @Mod(modid = Tags.MOD_ID, name = Tags.MOD_NAME, version = Tags.VERSION,
-		dependencies = "after:gamestages;after:sereneseasons", acceptableRemoteVersions = "*", acceptedMinecraftVersions = "[1.12.2]")
+		dependencies = "after:gamestages;after:sereneseasons;after:nyx", acceptableRemoteVersions = "*", acceptedMinecraftVersions = "[1.12.2]")
 public class Brume {
 
 	public static final String MODID = Tags.MOD_ID;
@@ -39,6 +40,7 @@ public class Brume {
 		logger = event.getModLog();
 		BrumeGameStagesIntegration.init();
 		BrumeSereneSeasonsIntegration.init();
+		BrumeHyxcateIntegration.init();
 	}
 
 	@Mod.EventHandler

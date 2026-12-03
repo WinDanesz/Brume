@@ -1,0 +1,14 @@
+{
+	"name": "star_shower",
+	"biomes": ["*"],
+	"events": ["star_shower"],
+	"priority": 1,
+	"color": "#D9C48A",
+	"night_color": "#2E2A1E",
+	"density": 0.035,
+	"haze": 0.3,
+	"height_mode": "fixed",
+	"height": 5,
+	"rain_multiplier": 1.0,
+	"sun_glow": 1.2
+}

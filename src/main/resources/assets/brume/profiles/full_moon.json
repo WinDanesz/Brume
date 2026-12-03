@@ -1,0 +1,13 @@
+{
+	"name": "full_moon",
+	"biomes": ["*"],
+	"events": ["full_moon"],
+	"color": "#C8D0DC",
+	"night_color": "#343B47",
+	"density": 0.05,
+	"haze": 0.45,
+	"height_mode": "fixed",
+	"height": 7,
+	"rain_multiplier": 1.3,
+	"sun_glow": 0.8
+}

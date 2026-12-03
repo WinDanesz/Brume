@@ -3,6 +3,7 @@ package com.windanesz.brume.fog;
 import com.windanesz.brume.Brume;
 import com.windanesz.brume.Settings;
 import com.windanesz.brume.integration.gamestages.BrumeGameStagesIntegration;
+import com.windanesz.brume.integration.hyxcate.BrumeHyxcateIntegration;
 import com.windanesz.brume.integration.sereneseasons.BrumeSereneSeasonsIntegration;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockHugeMushroom;
@@ -100,7 +101,11 @@ public final class FogEffects {
 		Predicate<String> stages = BrumeGameStagesIntegration.stagesOf(player);
 		float season = BrumeSereneSeasonsIntegration.seasonPosition(world);
 		Set<String> seasonNow = season < 0f ? null : FogProfile.seasonNamesAt(season);
-		Predicate<FogProfile> allowed = p -> p.allowedByStages(stages) && p.allowedBySeason(seasonNow);
+		Set<String> events = BrumeHyxcateIntegration.runningEvents(world);
+		// no fade here: a second's check only needs to know whether the mist is there
+		Map<String, Float> eventWeights = new HashMap<>();
+		for (String running : events) eventWeights.put(running, 1f);
+		Predicate<FogProfile> allowed = p -> p.allowedByStages(stages) && p.allowedBySeason(seasonNow) && p.allowedByEvent(events);
 		List<FogArea> areas = new ArrayList<>(FogAreaManager.get(player.getServer()).areas());
 
 		int dimension = world.provider.getDimension();
@@ -112,7 +117,7 @@ public final class FogEffects {
 			int index = indexAt(areas, biome, dimension, x, z, cave, allowed);
 			if (index < 0 || potions.get(index).isEmpty()) continue;
 			FogProfile profile = profiles.get(index);
-			float density = profile.dryDensity(world.getWorldTime(), world.provider.hasSkyLight(), season);
+			float density = profile.dryDensity(world.getWorldTime(), world.provider.hasSkyLight(), season, eventWeights);
 			if (biome.canRain() || biome.getEnableSnow()) density *= profile.rainFactor(world.getRainStrength(1f));
 			if (density < MIN_DENSITY) continue;
 
@@ -131,7 +136,7 @@ public final class FogEffects {
 		}
 	}
 
-	// Areas first, the newest winning; one held back by stages or the season lets the next one, or the biome, through
+	// Areas first, the newest winning; one held back by stages, the season or the events lets the next one, or the biome, through
 	private static int indexAt(List<FogArea> areas, Biome biome, int dimension, int x, int z, boolean cave, Predicate<FogProfile> allowed) {
 		for (int a = areas.size() - 1; a >= 0; a--) {
 			FogArea area = areas.get(a);

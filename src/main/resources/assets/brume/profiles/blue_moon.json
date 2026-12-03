@@ -1,0 +1,14 @@
+{
+	"name": "blue_moon",
+	"biomes": ["*"],
+	"events": ["blue_moon"],
+	"priority": 1,
+	"color": "#7088CC",
+	"night_color": "#16204A",
+	"density": 0.08,
+	"haze": 0.5,
+	"height_mode": "fixed",
+	"height": 11,
+	"rain_multiplier": 1.2,
+	"sun_glow": 0.9
+}

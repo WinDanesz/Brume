@@ -1,0 +1,14 @@
+{
+	"name": "red_giant",
+	"biomes": ["*"],
+	"events": ["red_giant"],
+	"priority": 1,
+	"color": "#D98A5A",
+	"night_color": "#3A2015",
+	"density": 0.06,
+	"haze": 0.8,
+	"height_mode": "fixed",
+	"height": 20,
+	"rain_multiplier": 0.6,
+	"sun_glow": 1.0
+}

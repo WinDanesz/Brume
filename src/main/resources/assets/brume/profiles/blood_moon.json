@@ -1,0 +1,14 @@
+{
+	"name": "blood_moon",
+	"biomes": ["*"],
+	"events": ["blood_moon"],
+	"priority": 1,
+	"color": "#A8433A",
+	"night_color": "#3D0F0C",
+	"density": 0.09,
+	"haze": 0.45,
+	"height_mode": "fixed",
+	"height": 10,
+	"rain_multiplier": 1.2,
+	"sun_glow": 0.7
+}

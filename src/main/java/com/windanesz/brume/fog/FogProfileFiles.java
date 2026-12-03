@@ -6,6 +6,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.windanesz.brume.Brume;
+import com.windanesz.brume.integration.hyxcate.BrumeHyxcateIntegration;
 import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.fml.common.event.FMLInterModComms;
 import org.apache.commons.io.IOUtils;
@@ -31,17 +32,24 @@ public final class FogProfileFiles {
 	private static final Map<String, JsonObject> defaults = new LinkedHashMap<>();
 	// in assets/brume/profiles; a jar's folders can't be listed reliably
 	private static final String[] BUILT_IN = {"swamp", "extreme_hills"};
+	static final String[] HYXCATE_BUILT_IN = {"full_moon", "blue_moon", "blood_moon", "star_shower", "red_giant", "grim_eclipse"};
 
 	static {
-		for (String name : BUILT_IN) {
-			String path = "/assets/" + Brume.MODID + "/profiles/" + name + ".json";
-			try (InputStream in = FogProfileFiles.class.getResourceAsStream(path)) {
-				if (in == null) throw new IOException("missing from the jar");
-				addDefault(Brume.MODID, IOUtils.toString(in, StandardCharsets.UTF_8));
-			} catch (IOException e) {
-				if (Brume.logger != null)
-					Brume.logger.error("Could not read the built-in fog profile {}: {}", path, e.getMessage());
-			}
+		for (String name : BUILT_IN) addBuiltIn(name);
+		// they would never show without their events, so only players with Hyxcate get the files
+		if (BrumeHyxcateIntegration.isLoaded()) {
+			for (String name : HYXCATE_BUILT_IN) addBuiltIn(name);
+		}
+	}
+
+	private static void addBuiltIn(String name) {
+		String path = "/assets/" + Brume.MODID + "/profiles/" + name + ".json";
+		try (InputStream in = FogProfileFiles.class.getResourceAsStream(path)) {
+			if (in == null) throw new IOException("missing from the jar");
+			addDefault(Brume.MODID, IOUtils.toString(in, StandardCharsets.UTF_8));
+		} catch (IOException e) {
+			if (Brume.logger != null)
+				Brume.logger.error("Could not read the built-in fog profile {}: {}", path, e.getMessage());
 		}
 	}
 

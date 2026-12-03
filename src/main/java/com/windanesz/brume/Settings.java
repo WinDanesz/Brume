@@ -63,6 +63,10 @@ public final class Settings {
         @Config.Name("Serene Seasons Integration")
         @Config.Comment("Lets fog profiles change with Serene Seasons' seasons, through \"seasons\" and \"season_multiplier\". When off, or without Serene Seasons, both are ignored.")
         public boolean sereneseasons_integration = true;
+
+        @Config.Name("Hyxcate Integration")
+        @Config.Comment("Lets fog profiles change with Hyxcate's lunar and solar events, through \"events\" and \"event_multiplier\". When off, or without Hyxcate, no event ever runs, so profiles with \"events\" stay hidden.")
+        public boolean hyxcate_integration = true;
     }
 
     @Mod.EventBusSubscriber(modid = Brume.MODID)

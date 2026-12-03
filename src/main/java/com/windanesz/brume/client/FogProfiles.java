@@ -7,6 +7,7 @@ import com.windanesz.brume.fog.FogArea;
 import com.windanesz.brume.fog.FogProfile;
 import com.windanesz.brume.fog.FogProfileFiles;
 import com.windanesz.brume.integration.gamestages.BrumeGameStagesIntegration;
+import com.windanesz.brume.integration.hyxcate.BrumeHyxcateIntegration;
 import com.windanesz.brume.integration.sereneseasons.BrumeSereneSeasonsIntegration;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.ResourceLocation;
@@ -42,9 +43,15 @@ public final class FogProfiles {
 	private static float seasonPosition = -1f;
 	@Nullable
 	private static Set<String> seasonNow;
-	// per profile, whether the player's stages and the season let it show
+	// Hyxcate's events: the ones running now, and each one's fade from 0 to 1, kept while it fades out
+	private static Set<String> eventsNow = Collections.emptySet();
+	private static final Map<String, Float> eventWeights = new HashMap<>();
+	private static final Map<String, Float> eventWeightsView = Collections.unmodifiableMap(eventWeights);
+	// as Hyxcate fades its sky, over five seconds
+	private static final float EVENT_FADE = 0.01f;
+	// per profile, whether the player's stages, the season and the events let it show
 	private static boolean[] allowed = new boolean[0];
-	private static boolean usesStages, usesSeasons;
+	private static boolean usesStages, usesSeasons, usesEvents;
 	private static int generation;
 
 	private FogProfiles() {
@@ -92,6 +99,9 @@ public final class FogProfiles {
 		}
 		if (profile.usesSeasons() && !BrumeSereneSeasonsIntegration.isLoaded()) {
 			Brume.logger.warn("Fog profile {} uses seasons, but Serene Seasons isn't installed, so they are ignored", source);
+		}
+		if (profile.usesEvents() && !BrumeHyxcateIntegration.isLoaded()) {
+			Brume.logger.warn("Fog profile {} uses events, but Hyxcate isn't installed, so none ever run", source);
 		}
 	}
 
@@ -147,6 +157,7 @@ public final class FogProfiles {
 		allowed = computeAllowed(profiles);
 		usesStages = profiles.stream().anyMatch(FogProfile::usesStages);
 		usesSeasons = profiles.stream().anyMatch(FogProfile::usesSeasons);
+		usesEvents = profiles.stream().anyMatch(FogProfile::usesEvents);
 		generation++;
 	}
 
@@ -162,6 +173,18 @@ public final class FogProfiles {
 		return seasonPosition;
 	}
 
+	public static boolean usesEvents() {
+		return usesEvents;
+	}
+
+	public static Set<String> eventsNow() {
+		return eventsNow;
+	}
+
+	public static Map<String, Float> eventWeights() {
+		return eventWeightsView;
+	}
+
 	public static void updateStages(Predicate<String> hasStage) {
 		FogProfiles.hasStage = hasStage;
 		refreshAllowed();
@@ -171,6 +194,21 @@ public final class FogProfiles {
 		seasonPosition = position;
 		seasonNow = position < 0f ? null : FogProfile.seasonNamesAt(position);
 		refreshAllowed();
+	}
+
+	public static void updateEvents(Set<String> running) {
+		Set<String> fadingBefore = new HashSet<>(eventWeights.keySet());
+		for (String event : running) eventWeights.putIfAbsent(event, 0f);
+		Iterator<Map.Entry<String, Float>> it = eventWeights.entrySet().iterator();
+		while (it.hasNext()) {
+			Map.Entry<String, Float> weight = it.next();
+			float w = weight.getValue() + (running.contains(weight.getKey()) ? EVENT_FADE : -EVENT_FADE);
+			if (w <= 0f) it.remove();
+			else weight.setValue(Math.min(1f, w));
+		}
+		eventsNow = Collections.unmodifiableSet(new HashSet<>(running));
+		// an event's profiles stay while it fades out
+		if (!eventWeights.keySet().equals(fadingBefore)) refreshAllowed();
 	}
 
 	// The fog grids cache which profile each column uses, so a change in what's allowed has to reset them
@@ -186,7 +224,7 @@ public final class FogProfiles {
 		boolean[] result = new boolean[profiles.size()];
 		for (int i = 0; i < result.length; i++) {
 			FogProfile profile = profiles.get(i);
-			result[i] = profile.allowedByStages(hasStage) && profile.allowedBySeason(seasonNow);
+			result[i] = profile.allowedByStages(hasStage) && profile.allowedBySeason(seasonNow) && profile.allowedByEvent(eventWeights.keySet());
 		}
 		return result;
 	}
@@ -203,7 +241,7 @@ public final class FogProfiles {
 		return -1;
 	}
 
-	// The newest area wins; one held back by stages or the season lets the next one, or the biome, show instead.
+	// The newest area wins; one held back by stages, the season or the events lets the next one, or the biome, show instead.
 	// -1 for none, else an index into all()
 	public static int areaIndexAt(int dimension, int x, int z, boolean cave) {
 		for (int a = areas.size() - 1; a >= 0; a--) {

@@ -6,6 +6,17 @@ repositories {
     exclusiveContent {
         forRepository {
             maven {
+                name 'CurseMaven'
+                url 'https://cursemaven.com'
+            }
+        }
+        filter {
+            includeGroup 'curse.maven'
+        }
+    }
+    exclusiveContent {
+        forRepository {
+            maven {
                 name 'Modrinth'
                 url 'https://api.modrinth.com/maven'
             }
@@ -33,6 +44,11 @@ dependencies {
     // BMsrDMPq: Serene Seasons 1.2.18 for 1.12.2
     compileOnly rfg.deobf('maven.modrinth:serene-seasons:BMsrDMPq')
     runtimeOnly rfg.deobf('maven.modrinth:serene-seasons:BMsrDMPq')
+    // 8019627: Hyxcate 1.2.0, which needs MixinBooter 10.2+ and Expanded Events (8035783: 1.2.0)
+    compileOnly rfg.deobf('curse.maven:hyxcate-1403947:8019627')
+    runtimeOnly rfg.deobf('curse.maven:hyxcate-1403947:8019627')
+    runtimeOnly rfg.deobf('curse.maven:expanded-events-1396395:8035783')
+    runtimeOnly('zone.rong:mixinbooter:10.7') { transitive = false }
 
     // to try stage-gated profiles in runClient
     runtimeOnly(rfg.deobf('net.darkhax.gamestages:GameStages-1.12.2:2.0.123')) {
@@ -41,4 +57,14 @@ dependencies {
     runtimeOnly(rfg.deobf('net.darkhax.bookshelf:Bookshelf-1.12.2:2.3.590')) {
         transitive = false
     }
+}
+
+// Hyxcate's and Expanded Events' refmaps name SRG methods, which the dev runs have to remap to MCP names
+tasks.configureEach {
+    if (!it.hasProperty('tweakClasses') || !it.hasProperty('extraJvmArgs')) return
+    dependsOn tasks.named('generateForgeSrgMappings')
+    extraJvmArgs.add('-Dmixin.env.remapRefMap=true')
+    extraJvmArgs.add(tasks.named('generateForgeSrgMappings').flatMap { it.srgToMcp }.map {
+        '-Dmixin.env.refMapRemappingFile=' + it.asFile.absolutePath
+    })
 }

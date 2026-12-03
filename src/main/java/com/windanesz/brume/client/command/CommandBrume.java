@@ -77,13 +77,18 @@ public class CommandBrume extends CommandBase {
 			for (FogProfile p : FogProfiles.heldBack(surfaceBiome, dimension, false)) held.add(p.name);
 			for (FogProfile p : FogProfiles.heldBack(caveBiome, dimension, true)) held.add(p.name);
 			if (!held.isEmpty()) {
-				sender.sendMessage(new TextComponentString("Held back by stages or the season: " + String.join(", ", held)));
+				sender.sendMessage(new TextComponentString("Held back by stages, the season or the events: " + String.join(", ", held)));
 			}
 			float season = FogProfiles.seasonPosition();
 			if (season >= 0f) {
 				List<String> names = new ArrayList<>(FogProfile.seasonNamesAt(season));
 				Collections.sort(names);
 				sender.sendMessage(new TextComponentString("Season: " + String.join(", ", names)));
+			}
+			if (!FogProfiles.eventsNow().isEmpty()) {
+				List<String> names = new ArrayList<>(FogProfiles.eventsNow());
+				Collections.sort(names);
+				sender.sendMessage(new TextComponentString("Hyxcate events: " + String.join(", ", names)));
 			}
 			sender.sendMessage(new TextComponentString("Brume is " + FogRenderer.status() + "; " + FogProfiles.all().size() + " profiles loaded."));
 		} else {
