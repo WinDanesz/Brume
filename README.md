@@ -7,7 +7,8 @@ outside the biome.
 Each fog is a JSON profile that players and modpack makers can edit, and other mods can add their own. Brume ships
 two: low mist over swamps, and morning fog in the extreme hills that clears by about 8 am.
 
-Brume works on the client alone. On a server it can also give players the potion effects of the fog they stand in.
+Brume works on the client alone. On a server it can also put fog over any area by command, and give players the
+potion effects of the fog they stand in.
 
 ## Requirements
 
@@ -208,10 +209,37 @@ two the same. `/brume reload` only reloads what you see; `/brume area reload` re
 their effects, in single player too. Players without Brume, and players in creative or spectator mode, get no
 effects. Fog Effects in the settings turns them off.
 
+### Fog areas
+
+On a server with Brume, operators and command blocks can put a profile's fog over any rectangle, whatever the
+biome there. An area reaches from the sky to bedrock: a surface profile fills the surface, and a `cave` profile the
+caves below it.
+
+```
+/brume area add swamp_camp swamp -120 40 -60 95
+```
+
+- `/brume area add <name> <profile> <x1> <z1> <x2> <z2> [dimension]` adds an area, or replaces the one with that
+  name. The corners take `~` like other commands. Without a dimension ID, the area goes in the dimension you are in.
+- `/brume area remove <name>` removes one.
+- `/brume area clear [dimension]` removes all of them, or all of them in one dimension.
+- `/brume area list [dimension]` lists them.
+- `/brume area reload` re-reads the server's profiles and sends them to every player.
+
+Areas are saved with the world. The profile comes from the server's `config/brume/profiles/`, and the server sends
+it to every player with Brume, so players don't need the file. Inside the area it wins over a player's own profile
+of the same name. Its `biomes` and `dimensions` don't matter there, but `stages` and `seasons` still hold it back,
+and then the next area under it, or the biome's own fog, shows instead. The edges follow a 4 block grid and fade out
+over a few blocks.
+
+Players without Brume can still join a server that has it, and see no fog. A server without Brume has no areas.
+
 ### Overlaps
 
 When several profiles name the same biome, one that names it by ID wins over one that matches it by type, which
-wins over one that uses `*`. Among equals, the first file in alphabetical order wins. `/brume info` tells you which profile applies where you stand.
+wins over one that uses `*`. Among equals, the first file in alphabetical order wins. A fog area wins over all of
+them, and where areas overlap, the one added last wins. `/brume info` tells you which profile applies where you
+stand.
 
 ## Settings
 
@@ -233,8 +261,9 @@ In Mods > Brume > Config, or `config/Brume.cfg`. If the fog costs too many frame
 ## Commands
 
 - `/brume reload` re-reads every profile.
-- `/brume info` shows your biome, the profile that applies to it, any profiles held back by stages or the season,
-  the current season, and whether Brume is drawing.
+- `/brume info` shows your biome, the profile that applies to it, the fog areas you are in, any profiles held back
+  by stages or the season, the current season, and whether Brume is drawing.
+- `/brume area ...` places fog areas on a server. See [Fog areas](#fog-areas).
 
 ## For mod authors
 
