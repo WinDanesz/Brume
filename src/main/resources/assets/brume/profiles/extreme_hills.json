@@ -11,5 +11,6 @@
 	"rain_multiplier": 1.4,
 	"dawn_multiplier": 1.6,
 	"sun_glow": 0.6,
-	"time_curve": {"21000": 0, "23000": 1, "0": 1, "2000": 0}
+	"time_curve": {"21000": 0, "23000": 1, "0": 1, "2000": 0},
+	"season_multiplier": {"spring": 1.1, "summer": 0.6, "autumn": 1.4, "winter": 1.2}
 }

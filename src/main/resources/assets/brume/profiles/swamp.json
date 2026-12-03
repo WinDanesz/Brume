@@ -8,5 +8,6 @@
 	"height_mode": "fixed",
 	"height": 13,
 	"rain_multiplier": 1.3,
-	"dawn_multiplier": 1.5
+	"dawn_multiplier": 1.5,
+	"season_multiplier": {"summer": 0.7, "autumn": 1.4, "winter": 1.15}
 }
