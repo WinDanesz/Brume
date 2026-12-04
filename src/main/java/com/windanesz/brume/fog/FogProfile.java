@@ -3,8 +3,12 @@ package com.windanesz.brume.fog;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.util.DamageSource;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.text.ITextComponent;
+import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.world.biome.Biome;
 import net.minecraftforge.common.BiomeDictionary;
 import net.minecraftforge.fml.common.registry.ForgeRegistries;
@@ -43,7 +47,7 @@ public final class FogProfile {
 			"star_shower", "red_giant", "grim_eclipse"));
 
 	private static final List<String> FIELDS = Arrays.asList("enabled", "priority", "biomes", "dimensions", "color", "night_color",
-			"density", "haze", "height_mode", "height", "top_y", "rain_multiplier", "dawn_multiplier", "sun_glow", "time_curve", "stages", "not_stages", "seasons", "season_multiplier", "events", "event_multiplier", "effects");
+			"density", "haze", "height_mode", "height", "top_y", "rain_multiplier", "dawn_multiplier", "sun_glow", "time_curve", "stages", "not_stages", "seasons", "season_multiplier", "events", "event_multiplier", "effects", "damage", "affects_mobs");
 	public final String name;
 	public final boolean enabled;
 	public final int priority;
@@ -77,6 +81,9 @@ public final class FogProfile {
 	private final Map<String, Float> eventMultipliers;
 	// potion ID to amplifier, 0 being level I
 	public final Map<ResourceLocation, Integer> effects;
+	@Nullable
+	public final Damage damage;
+	public final boolean affectsMobs;
 
 	private FogProfile(String name, JsonObject json) {
 		this.name = name;
@@ -253,6 +260,8 @@ public final class FogProfile {
 			}
 		}
 		effects = Collections.unmodifiableMap(effectMap);
+		damage = json.has("damage") ? new Damage(json.get("damage")) : null;
+		affectsMobs = getBoolean(json, "affects_mobs", false);
 	}
 
 	private static String checkSeason(String key, String season) {
@@ -482,6 +491,80 @@ public final class FogProfile {
 
 	public boolean allowedByStages(Predicate<String> hasStage) {
 		return (stages.isEmpty() || stages.stream().anyMatch(hasStage)) && notStages.stream().noneMatch(hasStage);
+	}
+
+	// Dealt once a second to players in the mist
+	public static final class Damage {
+
+		public static final String DEFAULT_TYPE = "brume_fog";
+		private static final List<String> FIELDS = Arrays.asList("amount", "type", "bypasses_armor", "fire", "magic", "absolute", "death_message");
+		private static final Map<String, DamageSource> VANILLA = new LinkedHashMap<>();
+
+		static {
+			for (DamageSource source : new DamageSource[]{DamageSource.IN_FIRE, DamageSource.LIGHTNING_BOLT, DamageSource.ON_FIRE,
+					DamageSource.LAVA, DamageSource.HOT_FLOOR, DamageSource.IN_WALL, DamageSource.CRAMMING, DamageSource.DROWN,
+					DamageSource.STARVE, DamageSource.CACTUS, DamageSource.FALL, DamageSource.FLY_INTO_WALL, DamageSource.OUT_OF_WORLD,
+					DamageSource.GENERIC, DamageSource.MAGIC, DamageSource.WITHER, DamageSource.ANVIL, DamageSource.FALLING_BLOCK,
+					DamageSource.DRAGON_BREATH, DamageSource.FIREWORKS}) {
+				VANILLA.put(source.getDamageType(), source);
+			}
+		}
+
+		public final float amount;
+		public final DamageSource source;
+
+		private Damage(JsonElement element) {
+			if (!element.isJsonObject()) throw wrongType("damage", "an object like {\"amount\": 1, \"type\": \"wither\"}", element);
+			JsonObject json = element.getAsJsonObject();
+			for (Map.Entry<String, JsonElement> field : json.entrySet()) {
+				if (!FIELDS.contains(field.getKey())) {
+					throw new IllegalArgumentException("\"damage\" has an unknown field \"" + field.getKey() + "\"; its fields are " + String.join(", ", FIELDS));
+				}
+			}
+			if (!json.has("amount")) throw new IllegalArgumentException("\"damage\" needs an \"amount\", in half-hearts a second");
+			amount = getFloat(json, "amount", 0f);
+			if (amount <= 0f) throw new IllegalArgumentException("\"damage\" \"amount\" must be above 0, not " + json.get("amount"));
+			String type = getString(json, "type", DEFAULT_TYPE);
+			boolean bypassesArmor = getBoolean(json, "bypasses_armor", false);
+			boolean fire = getBoolean(json, "fire", false);
+			boolean magic = getBoolean(json, "magic", false);
+			boolean absolute = getBoolean(json, "absolute", false);
+			String deathMessage = getString(json, "death_message", null);
+
+			DamageSource vanilla = VANILLA.get(type);
+			if (vanilla != null) {
+				// vanilla checks some of these by identity, so a copy wouldn't do
+				if (bypassesArmor || fire || magic || absolute || deathMessage != null) {
+					throw new IllegalArgumentException("\"damage\" type \"" + type + "\" is vanilla's and keeps its own behaviour and death message; "
+							+ "bypasses_armor, fire, magic, absolute and death_message only go with a type of your own");
+				}
+				source = vanilla;
+			} else {
+				source = new FogDamageSource(type, deathMessage);
+				if (bypassesArmor) source.setDamageBypassesArmor();
+				if (fire) source.setFireDamage();
+				if (magic) source.setMagicDamage();
+				if (absolute) source.setDamageIsAbsolute();
+			}
+		}
+	}
+
+	private static final class FogDamageSource extends DamageSource {
+
+		@Nullable
+		private final String deathMessage;
+
+		FogDamageSource(String type, @Nullable String deathMessage) {
+			super(type);
+			this.deathMessage = deathMessage;
+		}
+
+		// a translation key falls back to the text itself, so this takes either
+		@Override
+		public ITextComponent getDeathMessage(EntityLivingBase entity) {
+			if (deathMessage == null) return super.getDeathMessage(entity);
+			return new TextComponentTranslation(deathMessage, entity.getDisplayName());
+		}
 	}
 
 	public enum HeightMode {

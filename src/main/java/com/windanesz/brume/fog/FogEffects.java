@@ -9,15 +9,18 @@ import net.minecraft.block.Block;
 import net.minecraft.block.BlockHugeMushroom;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
-import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.EntityLiving;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.potion.Potion;
 import net.minecraft.potion.PotionEffect;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.world.World;
 import net.minecraft.world.biome.Biome;
+import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
@@ -33,8 +36,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 
-// Gives players the "effects" of the fog they stand in. It goes by the server's own profiles: the fog a player
-// sees comes from their own files, which they could edit to dodge the effects.
+// Gives players, and mobs where a profile has "affects_mobs", the "effects" and "damage" of the fog they stand in. It goes
+// by the server's own profiles: the fog a player sees comes from their own files, which they could edit to dodge the effects.
+// Mobs have no stages, so they count as having none.
 @Mod.EventBusSubscriber(modid = Brume.MODID)
 public final class FogEffects {
 
@@ -50,7 +54,7 @@ public final class FogEffects {
 	private static Map<Biome, int[]> byBiome = Collections.emptyMap();
 	// per profile, its effects with the potions looked up
 	private static List<Map<Potion, Integer>> potions = Collections.emptyList();
-	private static boolean anyEffects;
+	private static boolean anyEffects, anyMobEffects;
 
 	private FogEffects() {
 	} // no instances
@@ -58,7 +62,7 @@ public final class FogEffects {
 	static void setProfiles(List<FogProfile> loaded, FogProfileFiles.Problems problems) {
 		List<Map<Potion, Integer>> found = new ArrayList<>();
 		Map<String, Integer> names = new HashMap<>();
-		boolean any = false;
+		boolean any = false, anyMobs = false;
 		for (FogProfile profile : loaded) {
 			Map<Potion, Integer> effects = new LinkedHashMap<>();
 			for (Map.Entry<ResourceLocation, Integer> effect : profile.effects.entrySet()) {
@@ -70,7 +74,9 @@ public final class FogEffects {
 					problems.warn("Fog profile {}.json names the effect {}, which doesn't exist", profile.name, id);
 				}
 			}
-			any |= !effects.isEmpty();
+			boolean hurts = !effects.isEmpty() || profile.damage != null;
+			any |= hurts;
+			anyMobs |= hurts && profile.affectsMobs;
 			names.put(profile.name, found.size());
 			found.add(effects);
 		}
@@ -79,6 +85,7 @@ public final class FogEffects {
 		byBiome = FogProfile.matchBiomes(profiles);
 		potions = found;
 		anyEffects = any;
+		anyMobEffects = anyMobs;
 	}
 
 	// Planks and slabs are Material.WOOD too, and those are roofs
@@ -96,9 +103,22 @@ public final class FogEffects {
 				|| player.isCreative() || player.getServer() == null) return;
 		// players without Brume can't see the fog
 		if (!FogAreaManager.hasBrume(player)) return;
+		affect(player, player.getServer(), BrumeGameStagesIntegration.stagesOf(player), false);
+	}
 
-		World world = player.world;
-		Predicate<String> stages = BrumeGameStagesIntegration.stagesOf(player);
+	@SubscribeEvent
+	public static void onLivingUpdate(LivingEvent.LivingUpdateEvent event) {
+		// EntityLiving leaves out players and armour stands
+		if (!anyMobEffects || !(event.getEntityLiving() instanceof EntityLiving)) return;
+		EntityLiving mob = (EntityLiving) event.getEntityLiving();
+		// spread over the second rather than checking every mob on the same tick
+		if (mob.world.isRemote || (mob.ticksExisted + mob.getEntityId()) % CHECK_TICKS != 0
+				|| !Settings.generalSettings.fog_effects || mob.getServer() == null) return;
+		affect(mob, mob.getServer(), stage -> false, true);
+	}
+
+	private static void affect(EntityLivingBase entity, MinecraftServer server, Predicate<String> stages, boolean mob) {
+		World world = entity.world;
 		float season = BrumeSereneSeasonsIntegration.seasonPosition(world);
 		Set<String> seasonNow = season < 0f ? null : FogProfile.seasonNamesAt(season);
 		Set<String> events = BrumeHyxcateIntegration.runningEvents(world);
@@ -106,17 +126,19 @@ public final class FogEffects {
 		Map<String, Float> eventWeights = new HashMap<>();
 		for (String running : events) eventWeights.put(running, 1f);
 		Predicate<FogProfile> allowed = p -> p.allowedByStages(stages) && p.allowedBySeason(seasonNow) && p.allowedByEvent(events);
-		List<FogArea> areas = new ArrayList<>(FogAreaManager.get(player.getServer()).areas());
+		List<FogArea> areas = new ArrayList<>(FogAreaManager.get(server).areas());
 
 		int dimension = world.provider.getDimension();
-		int x = MathHelper.floor(player.posX), z = MathHelper.floor(player.posZ);
-		BlockPos feet = new BlockPos(x, MathHelper.floor(player.posY), z);
+		int x = MathHelper.floor(entity.posX), z = MathHelper.floor(entity.posZ);
+		BlockPos feet = new BlockPos(x, MathHelper.floor(entity.posY), z);
 		for (boolean cave : new boolean[]{false, true}) {
 			// Y 0 gives the surface biome even with cave biome mods installed
 			Biome biome = world.getBiome(cave ? feet : new BlockPos(x, 0, z));
 			int index = indexAt(areas, biome, dimension, x, z, cave, allowed);
-			if (index < 0 || potions.get(index).isEmpty()) continue;
+			if (index < 0) continue;
 			FogProfile profile = profiles.get(index);
+			// the profile that applies, not the next one down, decides: a mist that spares mobs spares them
+			if (mob && !profile.affectsMobs || potions.get(index).isEmpty() && profile.damage == null) continue;
 			float density = profile.dryDensity(world.getWorldTime(), world.provider.hasSkyLight(), season, eventWeights);
 			if (biome.canRain() || biome.getEnableSnow()) density *= profile.rainFactor(world.getRainStrength(1f));
 			if (density < MIN_DENSITY) continue;
@@ -124,15 +146,17 @@ public final class FogEffects {
 			boolean underRoof = profile.heightMode == FogProfile.HeightMode.ABSOLUTE && !world.provider.hasSkyLight();
 			int floor = floorBelow(world, x, z, underRoof ? (int) profile.topY : Integer.MAX_VALUE);
 			// a roof overhead, or rock, keeps the surface mist out and the cave mist in
-			boolean below = player.posY < floor - 0.5;
+			boolean below = entity.posY < floor - 0.5;
 			boolean inside;
 			if (cave) {
 				inside = below || !world.provider.hasSkyLight();
 			} else {
 				float ceiling = profile.heightMode == FogProfile.HeightMode.ABSOLUTE ? profile.topY : floor + profile.height;
-				inside = !below && player.posY < ceiling;
+				inside = !below && entity.posY < ceiling;
 			}
-			if (inside) apply(player, potions.get(index));
+			if (!inside) continue;
+			apply(entity, potions.get(index));
+			if (profile.damage != null) entity.attackEntityFrom(profile.damage.source, profile.damage.amount);
 		}
 	}
 
@@ -167,19 +191,19 @@ public final class FogEffects {
 		return Math.max(0, start - FLOOR_SEARCH);
 	}
 
-	private static void apply(EntityPlayer player, Map<Potion, Integer> effects) {
+	private static void apply(EntityLivingBase entity, Map<Potion, Integer> effects) {
 		for (Map.Entry<Potion, Integer> effect : effects.entrySet()) {
 			Potion potion = effect.getKey();
 			int amplifier = effect.getValue();
 			// a timed instant effect would hit every tick
 			if (potion.isInstant()) {
-				potion.affectEntity(null, null, player, amplifier, 1.0);
+				potion.affectEntity(null, null, entity, amplifier, 1.0);
 				continue;
 			}
-			PotionEffect current = player.getActivePotionEffect(potion);
+			PotionEffect current = entity.getActivePotionEffect(potion);
 			if (current != null && (current.getAmplifier() > amplifier
 					|| current.getAmplifier() == amplifier && current.getDuration() > CHECK_TICKS)) continue;
-			player.addPotionEffect(new PotionEffect(potion, DURATION, amplifier, true, false));
+			entity.addPotionEffect(new PotionEffect(potion, DURATION, amplifier, true, false));
 		}
 	}
 }

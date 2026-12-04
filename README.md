@@ -60,6 +60,8 @@ A deleted default comes back on the next launch. To turn one off, set `"enabled"
 | `seasons` | every season | Serene Seasons seasons the profile shows in, such as `["autumn"]`. See below. |
 | `season_multiplier` | none | Density multipliers by season, as `{"season": multiplier}`. See below. |
 | `effects` | none | Potion effects for players in the mist, as `{"potion": level}`, where 0 is level I. See below. |
+| `damage` | none | Damage dealt to players in the mist once a second. See below. |
+| `affects_mobs` | `false` | `true` gives mobs and animals in the mist the `effects` and `damage` too. See below. |
 
 ### Time of day
 
@@ -200,14 +202,43 @@ Any potion works, including other mods' potions. Effects last about four seconds
 don't replace a stronger effect of the same potion you already have. Instant ones such as `minecraft:instant_damage`
 hit once a second. They stop where the mist does: above its top, under a roof or down a cave for surface fog, and
 out in the open for `cave` fog. Mist that the time of day, the season or rain has thinned to nothing gives none,
-and stages and `seasons` hold effects back along with the mist.
+and stages and `seasons` hold effects back along with the mist. The same goes for `damage`, below.
+
+`damage` hurts players in the mist once a second. `amount` is in half-hearts:
+
+```json
+"damage": {"amount": 2, "type": "acid", "bypasses_armor": true, "death_message": "%1$s dissolved in the fog"}
+```
+
+`type` can be one of vanilla's damage types, which then works exactly like vanilla's: `inFire`, `onFire`, `lava`,
+`hotFloor`, `lightningBolt`, `inWall`, `cramming`, `drown`, `starve`, `cactus`, `fall`, `flyIntoWall`,
+`outOfWorld`, `generic`, `magic`, `wither`, `anvil`, `fallingBlock`, `dragonBreath` or `fireworks`. Fire
+Resistance blocks `onFire`, armour doesn't stop `magic`, and so on. Any other name makes a type of your own, by
+default `brume_fog`, and these fields decide how it behaves:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `bypasses_armor` | `false` | Armour doesn't reduce it. |
+| `fire` | `false` | Counts as fire: Fire Resistance blocks it and Fire Protection reduces it. |
+| `magic` | `false` | Counts as magic, which witches resist. |
+| `absolute` | `false` | Resistance and Protection don't reduce it either. |
+| `death_message` | none | The death message, with `%1$s` for the player's name. It can also be a translation key. Without one, the death message is the lang entry `death.attack.<type>`. |
+
+A type with the same name as another mod's damage type usually counts as that mod's damage, and uses its death
+message.
 
 Effects are worked out by the server from its own copy of the profiles, so players can't edit them away. In single
 player that is the same folder. On a dedicated server Brume has to be installed on the server, and the server's
 `config/brume/profiles/` decides the effects while each player's own profiles decide what they see, so keep the
 two the same. `/brume reload` only reloads what you see; `/brume area reload` reloads the server's profiles and
 their effects, in single player too. Players without Brume, and players in creative or spectator mode, get no
-effects. Fog Effects in the settings turns them off.
+effects or damage. Fog Effects in the settings turns both off.
+
+Effects and damage are for players only, unless the profile sets `"affects_mobs": true`. Then mobs, animals and
+villagers in the mist get them as well, by the same rules. Mobs count as having no stages, so a profile with
+`stages` never affects them. Potions work on mobs as they do in vanilla: undead mobs ignore poison and
+regeneration, and instant damage heals them. Leave it off for biome profiles where mobs spawn, unless the fog
+should thin them out.
 
 ### Fog areas
 
@@ -254,7 +285,7 @@ In Mods > Brume > Config, or `config/Brume.cfg`. If the fog costs too many frame
 | Patchiness | `1.0` | 0 is an even blanket everywhere, 1 is each profile's own `haze`, 2 is the patchiest. |
 | Sun Glow | `1.0` | Multiplies every profile's `sun_glow`. 0 turns the glow off. |
 | Sun Haze | `0.25` | A faint glow toward the low sun and moon over distant land, in every biome and without adding any fog. From 0 to 2; 0 turns it off. |
-| Fog Effects | `true` | Gives players the `effects` of the fog they stand in. On a server, the server's setting decides. |
+| Fog Effects | `true` | Gives players the `effects` and `damage` of the fog they stand in, and mobs too where a profile has `affects_mobs`. On a server, the server's setting decides. |
 | GameStages Integration | `true` | Lets profiles use `stages` and `not_stages`. Off, the player counts as having no stages. |
 | Serene Seasons Integration | `true` | Lets profiles use `seasons` and `season_multiplier`. Off, both are ignored. |
 
