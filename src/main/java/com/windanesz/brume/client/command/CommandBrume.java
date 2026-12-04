@@ -81,6 +81,12 @@ public class CommandBrume extends CommandBase {
 			if (!held.isEmpty()) {
 				sender.sendMessage(new TextComponentString("Held back by stages, the season or the events: " + String.join(", ", held)));
 			}
+			long day = FogProfile.fogDay(mc.world.getWorldTime());
+			for (FogProfile p : new FogProfile[]{surface, cave}) {
+				if (p == null || p.chance >= 1f) continue;
+				sender.sendMessage(new TextComponentString(p.name + " comes out on " + Math.round(p.chance * 100) + "% of days. Today: "
+						+ (p.comesOutOn(day) ? "yes" : "no") + ", tomorrow: " + (p.comesOutOn(day + 1) ? "yes" : "no")));
+			}
 			float season = FogProfiles.seasonPosition();
 			if (season >= 0f) {
 				List<String> names = new ArrayList<>(FogProfile.seasonNamesAt(season));

@@ -5,7 +5,8 @@ out with height and drift slowly. The mist is drawn as a volume, so blocks stand
 outside the biome.
 
 Each fog is a JSON profile that players and modpack makers can edit, and other mods can add their own. Brume ships
-two: low mist over swamps, and morning fog in the extreme hills that clears by about 8 am.
+three: low mist over swamps, morning fog in the extreme hills that clears by about 8 am, and a foggy morning that
+comes to plains, forests and rivers, modded ones included, on about one day in five.
 
 Brume works on the client alone. On a server it can also put fog over any area by command, and give players the
 potion effects of the fog they stand in.
@@ -54,6 +55,7 @@ A deleted default comes back on the next launch. To turn one off, set `"enabled"
 | `rain_multiplier` | `1` | Density multiplier in full rain. 1.5 makes rain 50% foggier. |
 | `dawn_multiplier` | `1` | Density multiplier at sunrise, fading out over about a minute and a half either side. |
 | `time_curve` | none | Density multipliers by time of day, as `{"ticks": multiplier}`. See below. |
+| `chance` | `1` | The share of days the mist comes out on, from 0 to 1. 0.2 is about one day in five. See below. |
 | `sun_glow` | `0.4` | How much the mist lights up toward the sun, and more faintly the moon, from 0 to 2. Strongest at sunrise and sunset. |
 | `stages` | none | GameStages stages. The mist only shows while the player has at least one of them. See below. |
 | `not_stages` | none | GameStages stages. The mist is hidden while the player has any of them. |
@@ -74,6 +76,29 @@ the last point of the day it eases back round to the first. This mist only comes
 ```
 
 It multiplies with `dawn_multiplier` and `rain_multiplier`.
+
+### Some days only
+
+With `chance` below 1, the mist only comes out on some days. Each day is rolled once, so everyone on a server sees
+the same fog, and the potion effects follow it. A fog day runs from noon to noon, so a fog that comes in at night
+lasts into the next morning. Going from a fog day to a clear one, or back, the mist fades over the first minute
+after noon.
+
+The built-in `morning_fog` uses it with a `time_curve` for the occasional misty morning:
+
+```json
+"chance": 0.2,
+"time_curve": {"20000": 0, "22500": 1, "1000": 1, "3000": 0}
+```
+
+The roll comes from the day count and the profile's name, so `/time set` picks the days again, and two profiles with
+different names have their fog days apart. `/brume info` says whether the fog where you stand comes out today and
+tomorrow.
+
+A biome only ever uses one profile, so on the days a profile stays away its biomes have no mist. When a biome matches
+an everyday profile and one with a `chance` equally well, both by ID or both by type, the everyday one wins. So
+`morning_fog`, which goes by `type:PLAINS`, `type:FOREST` and `type:RIVER`, never takes a modded swampy forest away
+from the swamp mist. Forge counts savannas as plains, so they get the foggy mornings too.
 
 ### Filling to a level
 
@@ -168,6 +193,11 @@ season you leave out stays at 1. This swamp mist is thickest in autumn and thin 
 ```json
 "season_multiplier": {"summer": 0.5, "autumn": 1.6, "winter": 1.2}
 ```
+
+The built-in profiles follow the year too: the swamp mist is thickest in autumn, the extreme hills
+morning fog is thickest in autumn and winter and rare in summer, and the occasional foggy morning is thickest in
+autumn and thinner in summer. Profiles already in `config/brume/profiles/` keep
+their old settings until you delete them, so Brume writes the new defaults.
 
 `seasons` shows the profile only in the listed seasons. While it is held back, the next profile that matches the
 biome takes its place, so an autumn-only swamp profile can take over from the usual one for a season:

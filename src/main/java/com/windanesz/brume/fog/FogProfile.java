@@ -25,6 +25,9 @@ public final class FogProfile {
 	// heights get 10 bits in a packed fog grid column; Expanded World Height goes up to 512
 	public static final int MAX_HEIGHT = 1024;
 	public static final int DAY_TICKS = 24000;
+	// a fog day runs noon to noon, so an evening's fog and the next morning's roll together
+	private static final int FOG_DAY_START = 6000;
+	private static final int FOG_DAY_FADE = 1000;
 	// Serene Seasons' twelve sub-seasons, 100 units each
 	public static final int SEASON_CYCLE = 1200;
 	private static final String[] SEASONS = {"spring", "summer", "autumn", "winter"};
@@ -47,7 +50,7 @@ public final class FogProfile {
 			"star_shower", "red_giant", "grim_eclipse"));
 
 	private static final List<String> FIELDS = Arrays.asList("enabled", "priority", "biomes", "dimensions", "color", "night_color",
-			"density", "haze", "height_mode", "height", "top_y", "rain_multiplier", "dawn_multiplier", "sun_glow", "time_curve", "stages", "not_stages", "seasons", "season_multiplier", "events", "event_multiplier", "effects", "damage", "affects_mobs");
+			"density", "haze", "height_mode", "height", "top_y", "rain_multiplier", "dawn_multiplier", "sun_glow", "chance", "time_curve", "stages", "not_stages", "seasons", "season_multiplier", "events", "event_multiplier", "effects", "damage", "affects_mobs");
 	public final String name;
 	public final boolean enabled;
 	public final int priority;
@@ -73,6 +76,7 @@ public final class FogProfile {
 	public final float rainMultiplier;
 	public final float dawnMultiplier;
 	public final float sunGlow;
+	public final float chance;
 	// time_curve, sorted by tick
 	private final int[] curveTimes;
 	private final float[] curveValues;
@@ -169,6 +173,7 @@ public final class FogProfile {
 		rainMultiplier = Math.max(0f, getFloat(json, "rain_multiplier", 1f));
 		dawnMultiplier = Math.max(0f, getFloat(json, "dawn_multiplier", 1f));
 		sunGlow = MathHelper.clamp(getFloat(json, "sun_glow", 0.4f), 0f, MAX_SUN_GLOW);
+		chance = MathHelper.clamp(getFloat(json, "chance", 1f), 0f, 1f);
 
 		TreeMap<Integer, Float> curve = new TreeMap<>();
 		if (json.has("time_curve")) {
@@ -413,9 +418,9 @@ public final class FogProfile {
 		return values[prev] + (values[next] - values[prev]) * f;
 	}
 
-	// Before rain, which only falls in some biomes. Cave fog never changes.
+	// Before rain, which only falls in some biomes. Cave fog only follows the chance.
 	public float dryDensity(long timeOfDay, boolean sky, float seasonPosition, Map<String, Float> events) {
-		if (heightMode == HeightMode.CAVE) return density * eventPresence(events);
+		if (heightMode == HeightMode.CAVE) return density * eventPresence(events) * dayFactor(timeOfDay);
 		float d = density;
 		if (sky) {
 			// sunrise is at 23500
@@ -425,7 +430,35 @@ public final class FogProfile {
 			float dawn = 1f - f * f * (3f - 2f * f);
 			d *= (1f + (dawnMultiplier - 1f) * dawn) * timeMultiplier(timeOfDay);
 		}
-		return d * seasonMultiplier(seasonPosition) * eventMultiplier(events) * eventPresence(events);
+		return d * seasonMultiplier(seasonPosition) * eventMultiplier(events) * eventPresence(events) * dayFactor(timeOfDay);
+	}
+
+	public static long fogDay(long timeOfDay) {
+		return Math.floorDiv(timeOfDay - FOG_DAY_START, DAY_TICKS);
+	}
+
+	// Rolled from the day and the name alone, so the server and every client agree without a word between them
+	public boolean comesOutOn(long day) {
+		if (chance >= 1f) return true;
+		long z = name.hashCode() + day * 0x9E3779B97F4A7C15L;
+		// SplitMix64's finaliser
+		z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;
+		z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL;
+		z ^= z >>> 31;
+		return (z >>> 40) / (float) (1 << 24) < chance;
+	}
+
+	// 1 on a day the fog comes out, 0 on one it doesn't, eased across the noon between them
+	public float dayFactor(long timeOfDay) {
+		if (chance >= 1f) return 1f;
+		long day = fogDay(timeOfDay);
+		float today = comesOutOn(day) ? 1f : 0f;
+		long into = Math.floorMod(timeOfDay - FOG_DAY_START, (long) DAY_TICKS);
+		if (into >= FOG_DAY_FADE) return today;
+		float yesterday = comesOutOn(day - 1) ? 1f : 0f;
+		float f = into / (float) FOG_DAY_FADE;
+		f = f * f * (3f - 2f * f);
+		return yesterday + (today - yesterday) * f;
 	}
 
 	public float rainFactor(float rain) {
@@ -455,12 +488,14 @@ public final class FogProfile {
 	}
 
 	// The highest "priority" wins. Then an ID match (level 0) beats a type match (1), which beats "*" (2). Among equal
-	// matches a profile that only shows during events comes first, so it takes over while one runs. Other ties go to
-	// the first in the list.
+	// matches a profile that only shows during events comes first, so it takes over while one runs; then an everyday
+	// profile beats one with a chance, so an occasional fog can't keep a biome's own mist away. Other ties go to the
+	// first in the list.
 	static void sortMatches(List<FogProfile> profiles, List<Integer> matches, int[] level) {
 		matches.sort(Comparator.comparingInt((Integer i) -> profiles.get(i).priority).reversed()
 				.thenComparingInt(i -> level[i])
-				.thenComparing(i -> profiles.get(i).events.isEmpty()));
+				.thenComparing(i -> profiles.get(i).events.isEmpty())
+				.thenComparing(i -> profiles.get(i).chance < 1f));
 	}
 
 	public boolean appliesIn(int dimension) {
