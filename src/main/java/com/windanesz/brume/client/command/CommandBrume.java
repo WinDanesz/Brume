@@ -4,6 +4,7 @@ import com.windanesz.brume.client.FogProfiles;
 import com.windanesz.brume.client.FogRenderer;
 import com.windanesz.brume.fog.FogArea;
 import com.windanesz.brume.fog.FogProfile;
+import com.windanesz.brume.fog.FogProfileFiles;
 import net.minecraft.client.Minecraft;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.CommandException;
@@ -48,8 +49,9 @@ public class CommandBrume extends CommandBase {
 		}
 		if (args.length != 1) throw new WrongUsageException(getUsage(sender));
 		if (args[0].equals("reload")) {
-			FogProfiles.load();
-			sender.sendMessage(new TextComponentString("Reloaded " + FogProfiles.all().size() + " fog profiles. Check the log for errors."));
+			FogProfileFiles.Problems problems = FogProfiles.load();
+			sender.sendMessage(new TextComponentString("Reloaded " + FogProfiles.all().size() + " fog profiles with " + problems.summary()
+					+ (problems.any() ? ". Check the log for details." : ".")));
 		} else if (args[0].equals("info")) {
 			Minecraft mc = Minecraft.getMinecraft();
 			Entity view = mc.getRenderViewEntity();

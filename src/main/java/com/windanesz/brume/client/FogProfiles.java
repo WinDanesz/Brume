@@ -57,51 +57,53 @@ public final class FogProfiles {
 	private FogProfiles() {
 	} // no instances
 
-	public static void load() {
+	public static FogProfileFiles.Problems load() {
+		FogProfileFiles.Problems problems = new FogProfileFiles.Problems();
 		Set<String> knownTypes = new HashSet<>();
 		for (BiomeDictionary.Type type : BiomeDictionary.Type.getAll()) knownTypes.add(type.getName());
 		List<FogProfile> loaded = new ArrayList<>();
-		for (Map.Entry<String, JsonObject> entry : FogProfileFiles.read().entrySet()) {
+		for (Map.Entry<String, JsonObject> entry : FogProfileFiles.read(problems).entrySet()) {
 			String file = entry.getKey() + ".json";
 			try {
 				FogProfile profile = FogProfile.parse(entry.getKey(), entry.getValue());
 				// only warnings: biomes and types of mods that aren't installed are fine to name
 				for (String type : profile.biomeTypes) {
 					if (!knownTypes.contains(type)) {
-						Brume.logger.warn("Fog profile {} names the biome type {}, which no installed mod adds", file, type);
+						problems.warn("Fog profile {} names the biome type {}, which no installed mod adds", file, type);
 					}
 				}
 				for (ResourceLocation id : profile.biomeIds) {
 					String namespace = id.getNamespace();
 					if (!ForgeRegistries.BIOMES.containsKey(id) && (namespace.equals("minecraft") || Loader.isModLoaded(namespace))) {
-						Brume.logger.warn("Fog profile {} names the biome {}, which doesn't exist", file, id);
+						problems.warn("Fog profile {} names the biome {}, which doesn't exist", file, id);
 					}
 				}
 				if (!profile.enabled) continue;
-				warnAboutMissingMods(file, profile);
+				warnAboutMissingMods(file, profile, problems);
 				if (loaded.size() >= FogGrid.MAX_PROFILES) {
-					Brume.logger.error("Skipped fog profile {}: Brume can only use {} profiles at once", file, FogGrid.MAX_PROFILES);
+					problems.error("Skipped fog profile {}: Brume can only use {} profiles at once", file, FogGrid.MAX_PROFILES);
 					continue;
 				}
 				loaded.add(profile);
 			} catch (RuntimeException e) {
-				Brume.logger.error("Skipped fog profile {}: {}", file, e.getMessage());
+				problems.error("Skipped fog profile {}: {}", file, e.getMessage());
 			}
 		}
 		localProfiles = Collections.unmodifiableList(loaded);
 		rebuild();
 		Brume.logger.info("Loaded {} fog profiles covering {} biomes", loaded.size(), byBiome.size());
+		return problems;
 	}
 
-	private static void warnAboutMissingMods(String source, FogProfile profile) {
+	private static void warnAboutMissingMods(String source, FogProfile profile, FogProfileFiles.Problems problems) {
 		if (profile.usesStages() && !BrumeGameStagesIntegration.isLoaded()) {
-			Brume.logger.warn("Fog profile {} uses stages, but GameStages isn't installed, so the player counts as having none", source);
+			problems.warn("Fog profile {} uses stages, but GameStages isn't installed, so the player counts as having none", source);
 		}
 		if (profile.usesSeasons() && !BrumeSereneSeasonsIntegration.isLoaded()) {
-			Brume.logger.warn("Fog profile {} uses seasons, but Serene Seasons isn't installed, so they are ignored", source);
+			problems.warn("Fog profile {} uses seasons, but Serene Seasons isn't installed, so they are ignored", source);
 		}
 		if (profile.usesEvents() && !BrumeHyxcateIntegration.isLoaded()) {
-			Brume.logger.warn("Fog profile {} uses events, but Hyxcate isn't installed, so none ever run", source);
+			problems.warn("Fog profile {} uses events, but Hyxcate isn't installed, so none ever run", source);
 		}
 	}
 
@@ -110,7 +112,7 @@ public final class FogProfiles {
 		for (Map.Entry<String, String> entry : profileJson.entrySet()) {
 			try {
 				FogProfile profile = FogProfile.parse(entry.getKey(), new JsonParser().parse(entry.getValue()).getAsJsonObject());
-				warnAboutMissingMods("from the server, " + entry.getKey() + ",", profile);
+				warnAboutMissingMods("from the server, " + entry.getKey() + ",", profile, new FogProfileFiles.Problems());
 				parsed.add(profile);
 			} catch (RuntimeException e) {
 				Brume.logger.error("Skipped the server's fog profile {}: {}", entry.getKey(), e.getMessage());

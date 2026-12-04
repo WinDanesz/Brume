@@ -51,21 +51,23 @@ public class FogAreaManager extends WorldSavedData {
 		return data;
 	}
 
-	public static void loadProfiles() {
+	public static FogProfileFiles.Problems loadProfiles() {
+		FogProfileFiles.Problems problems = new FogProfileFiles.Problems();
 		Map<String, JsonObject> loaded = new LinkedHashMap<>();
 		List<FogProfile> parsed = new ArrayList<>();
-		for (Map.Entry<String, JsonObject> entry : FogProfileFiles.read().entrySet()) {
+		for (Map.Entry<String, JsonObject> entry : FogProfileFiles.read(problems).entrySet()) {
 			try {
 				FogProfile profile = FogProfile.parse(entry.getKey(), entry.getValue());
 				if (!profile.enabled) continue;
 				loaded.put(entry.getKey(), entry.getValue());
 				parsed.add(profile);
 			} catch (RuntimeException e) {
-				Brume.logger.error("Skipped fog profile {}.json: {}", entry.getKey(), e.getMessage());
+				problems.error("Skipped fog profile {}.json: {}", entry.getKey(), e.getMessage());
 			}
 		}
 		profiles = loaded;
-		FogEffects.setProfiles(parsed);
+		FogEffects.setProfiles(parsed, problems);
+		return problems;
 	}
 
 	public static Collection<String> profileNames() {

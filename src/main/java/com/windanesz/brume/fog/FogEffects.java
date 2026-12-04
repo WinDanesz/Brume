@@ -55,7 +55,7 @@ public final class FogEffects {
 	private FogEffects() {
 	} // no instances
 
-	static void setProfiles(List<FogProfile> loaded) {
+	static void setProfiles(List<FogProfile> loaded, FogProfileFiles.Problems problems) {
 		List<Map<Potion, Integer>> found = new ArrayList<>();
 		Map<String, Integer> names = new HashMap<>();
 		boolean any = false;
@@ -67,7 +67,7 @@ public final class FogEffects {
 				if (potion != null) {
 					effects.put(potion, effect.getValue());
 				} else if (id.getNamespace().equals("minecraft") || Loader.isModLoaded(id.getNamespace())) {
-					Brume.logger.warn("Fog profile {}.json names the effect {}, which doesn't exist", profile.name, id);
+					problems.warn("Fog profile {}.json names the effect {}, which doesn't exist", profile.name, id);
 				}
 			}
 			any |= !effects.isEmpty();

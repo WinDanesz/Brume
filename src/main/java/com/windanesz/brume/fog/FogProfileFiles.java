@@ -94,14 +94,14 @@ public final class FogProfileFiles {
 
 	// File name (without .json) to its JSON, alphabetically. Files that aren't JSON objects are logged and left out.
 	// Synchronized because in single player the client and the integrated server both read the folder.
-	public static synchronized Map<String, JsonObject> read() {
+	public static synchronized Map<String, JsonObject> read(Problems problems) {
 		Map<String, JsonObject> result = new LinkedHashMap<>();
 		File dir = new File(Loader.instance().getConfigDir(), Brume.MODID + "/profiles");
 		if (!dir.isDirectory() && !dir.mkdirs()) {
-			Brume.logger.error("Could not create {}; using no fog profiles", dir);
+			problems.error("Could not create {}; using no fog profiles", dir);
 			return result;
 		}
-		writeDefaults(dir);
+		writeDefaults(dir, problems);
 		File[] files = dir.listFiles((d, name) -> name.endsWith(".json"));
 		if (files == null) return result;
 		Arrays.sort(files);
@@ -112,25 +112,60 @@ public final class FogProfileFiles {
 				if (!json.isJsonObject()) throw new IllegalArgumentException("a profile must be a JSON object, not " + json);
 				result.put(name, json.getAsJsonObject());
 			} catch (IOException | RuntimeException e) {
-				Brume.logger.error("Skipped fog profile {}: {}", file.getName(), e.getMessage());
+				problems.error("Skipped fog profile {}: {}", file.getName(), e.getMessage());
 			}
 		}
 		return result;
 	}
 
-	private static void writeDefaults(File dir) {
+	private static void writeDefaults(File dir, Problems problems) {
 		for (Map.Entry<String, JsonObject> entry : defaults.entrySet()) {
 			File file = new File(dir, entry.getKey() + ".json");
 			if (file.exists()) continue;
 			try (Writer writer = Files.newBufferedWriter(file.toPath(), StandardCharsets.UTF_8)) {
 				GSON.toJson(entry.getValue(), writer);
 			} catch (IOException e) {
-				Brume.logger.error("Could not write the default fog profile {}", file, e);
+				problems.error("Could not write the default fog profile {}", file, e);
 			}
 		}
 	}
 
 	static int defaultCount() {
 		return defaults.size();
+	}
+
+	// Logs while counting, so a reload can tell the player whether anything went wrong
+	public static final class Problems {
+
+		private int errors, warnings;
+
+		public void error(String message, Object... params) {
+			Brume.logger.error(message, params);
+			errors++;
+		}
+
+		public void warn(String message, Object... params) {
+			Brume.logger.warn(message, params);
+			warnings++;
+		}
+
+		public String summary() {
+			return summary(errors, warnings);
+		}
+
+		static String summary(int errors, int warnings) {
+			if (errors == 0 && warnings == 0) return "no errors";
+			if (warnings == 0) return count(errors, "error");
+			if (errors == 0) return count(warnings, "warning");
+			return count(errors, "error") + " and " + count(warnings, "warning");
+		}
+
+		private static String count(int n, String noun) {
+			return n + " " + noun + (n == 1 ? "" : "s");
+		}
+
+		public boolean any() {
+			return errors > 0 || warnings > 0;
+		}
 	}
 }

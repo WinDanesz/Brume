@@ -2,6 +2,7 @@ package com.windanesz.brume.command;
 
 import com.windanesz.brume.fog.FogArea;
 import com.windanesz.brume.fog.FogAreaManager;
+import com.windanesz.brume.fog.FogProfileFiles;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.CommandException;
 import net.minecraft.command.ICommandSender;
@@ -92,10 +93,11 @@ public class CommandBrume extends CommandBase {
 			}
 			case "reload":
 				if (args.length != 2) throw new WrongUsageException("/brume area reload");
-				FogAreaManager.loadProfiles();
+				FogProfileFiles.Problems problems = FogAreaManager.loadProfiles();
 				manager.syncAll(server);
 				sender.sendMessage(new TextComponentString("Reloaded the server's " + FogAreaManager.profileNames().size()
-						+ " fog profiles and sent the areas' profiles to every player. Check the server log for errors."));
+						+ " fog profiles with " + problems.summary() + " and sent the areas' profiles to every player"
+						+ (problems.any() ? ". Check the server log for details." : ".")));
 				break;
 			default:
 				throw new WrongUsageException(AREA_USAGE);
