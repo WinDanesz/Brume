@@ -11,6 +11,6 @@
             "${mod_authors}"
         ],
         "credits": "${mod_credits}",
-        "logoFile": ""
+        "logoFile": "${mod_logo_path}"
     }
 ]
