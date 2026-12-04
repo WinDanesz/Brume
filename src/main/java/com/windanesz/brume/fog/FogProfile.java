@@ -50,7 +50,7 @@ public final class FogProfile {
 			"star_shower", "red_giant", "grim_eclipse"));
 
 	private static final List<String> FIELDS = Arrays.asList("enabled", "priority", "biomes", "dimensions", "color", "night_color",
-			"density", "haze", "height_mode", "height", "top_y", "rain_multiplier", "dawn_multiplier", "sun_glow", "chance", "time_curve", "stages", "not_stages", "seasons", "season_multiplier", "events", "event_multiplier", "effects", "damage", "affects_mobs");
+			"density", "haze", "height_mode", "height", "top_y", "rain_multiplier", "dawn_multiplier", "sun_glow", "chance", "wind", "rain_wind", "thunder_multiplier", "time_curve", "stages", "not_stages", "seasons", "season_multiplier", "events", "event_multiplier", "effects", "damage", "affects_mobs");
 	public final String name;
 	public final boolean enabled;
 	public final int priority;
@@ -77,6 +77,9 @@ public final class FogProfile {
 	public final float dawnMultiplier;
 	public final float sunGlow;
 	public final float chance;
+	public final float wind;
+	public final float rainWind;
+	public final float thunderMultiplier;
 	// time_curve, sorted by tick
 	private final int[] curveTimes;
 	private final float[] curveValues;
@@ -174,6 +177,9 @@ public final class FogProfile {
 		dawnMultiplier = Math.max(0f, getFloat(json, "dawn_multiplier", 1f));
 		sunGlow = MathHelper.clamp(getFloat(json, "sun_glow", 0.4f), 0f, MAX_SUN_GLOW);
 		chance = MathHelper.clamp(getFloat(json, "chance", 1f), 0f, 1f);
+		wind = MathHelper.clamp(getFloat(json, "wind", 0f), 0f, 1f);
+		rainWind = MathHelper.clamp(getFloat(json, "rain_wind", wind), 0f, 1f);
+		thunderMultiplier = Math.max(0f, getFloat(json, "thunder_multiplier", 1f));
 
 		TreeMap<Integer, Float> curve = new TreeMap<>();
 		if (json.has("time_curve")) {
@@ -463,6 +469,14 @@ public final class FogProfile {
 
 	public float rainFactor(float rain) {
 		return heightMode == HeightMode.CAVE ? 1f : 1f + (rainMultiplier - 1f) * rain;
+	}
+
+	public float stormFactor(float rain, float thunder) {
+		return heightMode == HeightMode.CAVE ? 1f : rainFactor(rain) * (1f + (thunderMultiplier - 1f) * thunder);
+	}
+
+	public float windIn(float rain) {
+		return wind + (rainWind - wind) * rain;
 	}
 
 	public static Map<Biome, int[]> matchBiomes(List<FogProfile> profiles) {

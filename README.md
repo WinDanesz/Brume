@@ -5,8 +5,9 @@ out with height and drift slowly. The mist is drawn as a volume, so blocks stand
 outside the biome.
 
 Each fog is a JSON profile that players and modpack makers can edit, and other mods can add their own. Brume ships
-three: low mist over swamps, morning fog in the extreme hills that clears by about 8 am, and a foggy morning that
-comes to plains, forests and rivers, modded ones included, on about one day in five.
+five: low mist over swamps, morning fog in the extreme hills that clears by about 8 am, a foggy morning that
+comes to plains, forests and rivers, modded ones included, on about one day in five, a sandstorm that sweeps
+the deserts on about one day in seven, and storm banks that roll over the oceans in rain and thunder.
 
 Brume works on the client alone. On a server it can also put fog over any area by command, and give players the
 potion effects of the fog they stand in.
@@ -53,9 +54,12 @@ A deleted default comes back on the next launch. To turn one off, set `"enabled"
 | `height` | `12` | Blocks of mist above the ground, water or cave floor, from 1 to 64. For `fixed`, `canopy` and `cave`. |
 | `top_y` | none | The Y level the mist reaches. Needed for `absolute`. |
 | `rain_multiplier` | `1` | Density multiplier in full rain. 1.5 makes rain 50% foggier. |
+| `thunder_multiplier` | `1` | Density multiplier in a full thunderstorm, on top of `rain_multiplier`. |
 | `dawn_multiplier` | `1` | Density multiplier at sunrise, fading out over about a minute and a half either side. |
 | `time_curve` | none | Density multipliers by time of day, as `{"ticks": multiplier}`. See below. |
 | `chance` | `1` | The share of days the mist comes out on, from 0 to 1. 0.2 is about one day in five. See below. |
+| `wind` | `0` | How hard the mist blows, from 0 (it drifts slowly) to 1 (a gale that streaks it past in gusts). See below. |
+| `rain_wind` | `wind` | How hard the mist blows in full rain. It eases from `wind` as the rain comes in. |
 | `sun_glow` | `0.4` | How much the mist lights up toward the sun, and more faintly the moon, from 0 to 2. Strongest at sunrise and sunset. |
 | `stages` | none | GameStages stages. The mist only shows while the player has at least one of them. See below. |
 | `not_stages` | none | GameStages stages. The mist is hidden while the player has any of them. |
@@ -99,6 +103,38 @@ A biome only ever uses one profile, so on the days a profile stays away its biom
 an everyday profile and one with a `chance` equally well, both by ID or both by type, the everyday one wins. So
 `morning_fog`, which goes by `type:PLAINS`, `type:FOREST` and `type:RIVER`, never takes a modded swampy forest away
 from the swamp mist. Forge counts savannas as plains, so they get the foggy mornings too.
+
+### Wind
+
+`wind` blows the mist west in long streaks, with gusts that thicken it for a few seconds and then thin it out
+again. Near 1 it races past at about 8 blocks a second; a little, like 0.15, just keeps a mist from sitting still.
+With `chance`, this desert gets a sandstorm about one day in ten:
+
+```json
+{
+  "biomes": ["type:SANDY"],
+  "color": "#C9A76B",
+  "night_color": "#2A2216",
+  "density": 0.2,
+  "haze": 0.3,
+  "height": 40,
+  "wind": 1,
+  "chance": 0.1,
+  "effects": {"minecraft:slowness": 0}
+}
+```
+
+With `rain_wind` the wind follows the weather. The built-in `ocean_storm` is a faint haze on clear days that
+`rain_multiplier` and `thunder_multiplier` turn into dark banks racing over the water in a storm. Lightning lights
+up any mist under an open sky.
+
+```json
+"density": 0.004,
+"rain_multiplier": 18,
+"thunder_multiplier": 1.5,
+"wind": 0.1,
+"rain_wind": 0.7
+```
 
 ### Filling to a level
 

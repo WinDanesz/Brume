@@ -57,6 +57,9 @@ public final class FogRenderer {
 	// must match the noise scale in fog.fsh
 	private static final double NOISE_PERIOD = 192.0;
 	private static final int NOISE_SIZE = 64;
+	// blocks a tick at full wind, about 8 a second
+	private static final double WIND_SPEED = 0.4;
+	private static final double GUST = 0.35, GUST_PERIOD = 360.0, FLURRY = 0.15, FLURRY_PERIOD = 110.0;
 	private static final int DEPTH_UNIT = 2, GRID_UNIT = 3, NOISE_UNIT = 4, COLOR_UNIT = 5, STYLE_UNIT = 6;
 
 	private static final FogGrid surface = new FogGrid(false);
@@ -75,6 +78,8 @@ public final class FogRenderer {
 	private static boolean depthStencil;
 	private static boolean checkedBlit;
 	private static float fogR, fogG, fogB;
+	private static float flash;
+	private static double flashTicks;
 
 	private static boolean optifineChecked;
 	private static Field optifineShaderPackLoaded;
@@ -201,7 +206,10 @@ public final class FogRenderer {
 			GL20.glUniform1f(uniform("feetY"), (float) feetY);
 			GL20.glUniform1f(uniform("heightScale"), FogGrid.MAX_HEIGHT);
 			GL20.glUniform3f(uniform("noiseOffset"), (float) wrap(feetX), (float) wrap(feetY), (float) wrap(feetZ));
+			double ticks = world.getTotalWorldTime() + (double) partialTicks;
 			GL20.glUniform1f(uniform("time"), (float) ((world.getTotalWorldTime() % 2_400_000L) + partialTicks));
+			setWindUniforms(ticks);
+			GL20.glUniform1f(uniform("flash"), lightningFlash(world, ticks));
 			GL20.glUniform1f(uniform("maxDensity"), (float) (FogProfile.MAX_DENSITY * settings.density_scale));
 			GL20.glUniform1f(uniform("minDensity"), FogGrid.MIN_DENSITY);
 			GL20.glUniform1f(uniform("maxDist"), distance);
@@ -231,6 +239,7 @@ public final class FogRenderer {
 
 			GL20.glUniform1f(uniform("hazeOnly"), 0f);
 			if (surface.anyFog) draw(surface, feetX, feetZ, 0.25f);
+			GL20.glUniform1f(uniform("flash"), 0f);
 			// vanilla's fog colour underground is still the sky's, much too bright for caves
 			if (caves.anyFog) draw(caves, feetX, feetZ, 0f);
 			if (haze > 0f) {
@@ -309,6 +318,23 @@ public final class FogRenderer {
 		GL20.glUniform3f(uniform("sunDir"), x, y, 0f);
 		GL20.glUniform3f(uniform("sunColor"), r * clear * strength, g * clear * strength, b * clear * strength);
 		GL20.glUniform3f(uniform("hazeColor"), r * clear * haze, g * clear * haze, b * clear * haze);
+	}
+
+	// Speed swells and drops in gusts. The offset is the integral of the speed, so faster gusts don't make it jump.
+	private static void setWindUniforms(double ticks) {
+		double a = GUST_PERIOD / (Math.PI * 2.0), b = FLURRY_PERIOD / (Math.PI * 2.0);
+		double offset = WIND_SPEED * (ticks + GUST * a * Math.sin(ticks / a) + FLURRY * b * Math.sin(ticks / b));
+		double gust = 1.0 + GUST * Math.cos(ticks / a) + FLURRY * Math.cos(ticks / b);
+		GL20.glUniform1f(uniform("windOffset"), (float) wrap(offset));
+		GL20.glUniform1f(uniform("gust"), (float) gust);
+	}
+
+	// Vanilla holds its sky flash for two ticks; the mist fades out after it over a few more
+	private static float lightningFlash(World world, double ticks) {
+		if (world.getLastLightningBolt() > 0) flash = 1f;
+		else flash *= (float) Math.exp(-Math.max(0.0, ticks - flashTicks) / 4.0);
+		flashTicks = ticks;
+		return world.provider.hasSkyLight() ? flash : 0f;
 	}
 
 	private static boolean readInverse(int glMatrix, FloatBuffer out) {

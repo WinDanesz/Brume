@@ -140,7 +140,7 @@ public final class FogEffects {
 			// the profile that applies, not the next one down, decides: a mist that spares mobs spares them
 			if (mob && !profile.affectsMobs || potions.get(index).isEmpty() && profile.damage == null) continue;
 			float density = profile.dryDensity(world.getWorldTime(), world.provider.hasSkyLight(), season, eventWeights);
-			if (biome.canRain() || biome.getEnableSnow()) density *= profile.rainFactor(world.getRainStrength(1f));
+			if (biome.canRain() || biome.getEnableSnow()) density *= profile.stormFactor(world.getRainStrength(1f), world.getThunderStrength(1f));
 			if (density < MIN_DENSITY) continue;
 
 			boolean underRoof = profile.heightMode == FogProfile.HeightMode.ABSOLUTE && !world.provider.hasSkyLight();

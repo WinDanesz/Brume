@@ -67,11 +67,11 @@ final class FogGrid {
 	private long lastRefreshTick;
 	private float nightVision, gamma;
 	private int lookupBudget;
-	private float[] mask, density, haze, red, green, blue, floorY, roofY, topY, ceilY, thinning, glow, light, scratchLight, scratch;
+	private float[] mask, density, haze, red, green, blue, floorY, roofY, topY, ceilY, thinning, glow, wind, light, scratchLight, scratch;
 	private boolean[] canopy, absolute, dry, covered, knownFloor, scratchKnown;
 	private int[] profileIndex, packedColumn, lookupOrder;
 	private ByteBuffer gridPixels, colorPixels, stylePixels;
-	private float[] profileDensity = new float[0], profileDryDensity = new float[0];
+	private float[] profileDensity = new float[0], profileDryDensity = new float[0], profileWind = new float[0];
 	private float[][] profileColor = new float[0][];
 
 	FogGrid(boolean caves) {
@@ -209,6 +209,7 @@ final class FogGrid {
 		ceilY = new float[n];
 		thinning = new float[n];
 		glow = new float[n];
+		wind = new float[n];
 		light = new float[n];
 		scratchLight = new float[n];
 		scratch = new float[n];
@@ -321,6 +322,7 @@ final class FogGrid {
 		for (int i = 0; i < size * size; i++) {
 			if (profileIndex[i] < 0) continue;
 			density[i] = (dry[i] ? profileDryDensity : profileDensity)[profileIndex[i]];
+			wind[i] = dry[i] ? profiles.get(profileIndex[i]).wind : profileWind[profileIndex[i]];
 			float[] c = profileColor[profileIndex[i]];
 			// night vision lights everything fully, like the lightmap does
 			float lit = light[i] + (1f - light[i]) * nightVision;
@@ -377,7 +379,7 @@ final class FogGrid {
 				knownFloor[i] = !caves || (packed != -1 && floorY[i] > 0f);
 				light[i] = 1f;
 				if (profile == 0) {
-					mask[i] = density[i] = haze[i] = red[i] = green[i] = blue[i] = thinning[i] = glow[i] = 0f;
+					mask[i] = density[i] = haze[i] = red[i] = green[i] = blue[i] = thinning[i] = glow[i] = wind[i] = 0f;
 					canopy[i] = absolute[i] = false;
 					ceilY[i] = floorY[i] + EMPTY_HEIGHT;
 				} else {
@@ -385,6 +387,7 @@ final class FogGrid {
 					mask[i] = 1f;
 					haze[i] = p.haze;
 					glow[i] = p.sunGlow / FogProfile.MAX_SUN_GLOW;
+					wind[i] = p.wind;
 					canopy[i] = p.heightMode == FogProfile.HeightMode.CANOPY;
 					absolute[i] = p.heightMode == FogProfile.HeightMode.ABSOLUTE;
 					if (caves) {
@@ -408,12 +411,14 @@ final class FogGrid {
 		if (profileDensity.length != profiles.size()) {
 			profileDensity = new float[profiles.size()];
 			profileDryDensity = new float[profiles.size()];
+			profileWind = new float[profiles.size()];
 			profileColor = new float[profiles.size()][3];
 		}
 		boolean sky = world.provider.hasSkyLight();
 		float daylight = sky ? MathHelper.clamp((world.getSunBrightness(partialTicks) - 0.2f) / 0.8f, 0f, 1f) : 1f;
 		daylight += (1f - daylight) * nightVision;
 		float rain = world.getRainStrength(partialTicks);
+		float thunder = world.getThunderStrength(partialTicks);
 		long timeOfDay = world.getWorldTime();
 		float season = FogProfiles.seasonPosition();
 
@@ -422,12 +427,14 @@ final class FogGrid {
 			float d = p.dryDensity(timeOfDay, sky, season, FogProfiles.eventWeights());
 			if (p.heightMode == FogProfile.HeightMode.CAVE) {
 				profileDensity[n] = profileDryDensity[n] = MathHelper.clamp(d / FogProfile.MAX_DENSITY, 0f, 1f);
+				profileWind[n] = p.wind;
 				System.arraycopy(p.color, 0, profileColor[n], 0, 3);
 				continue;
 			}
 			// the world's rain strength is global, so dry biomes take the density without it
 			profileDryDensity[n] = MathHelper.clamp(d / FogProfile.MAX_DENSITY, 0f, 1f);
-			profileDensity[n] = MathHelper.clamp(d * p.rainFactor(rain) / FogProfile.MAX_DENSITY, 0f, 1f);
+			profileDensity[n] = MathHelper.clamp(d * p.stormFactor(rain, thunder) / FogProfile.MAX_DENSITY, 0f, 1f);
+			profileWind[n] = p.windIn(rain);
 			for (int c = 0; c < 3; c++)
 				profileColor[n][c] = p.nightColor[c] + (p.color[c] - p.nightColor[c]) * daylight;
 		}
@@ -578,7 +585,7 @@ final class FogGrid {
 			density[i] *= mask[i];
 		}
 		// Colours are blurred premultiplied by the mask and divided back out below, so borders don't fade to black
-		float[][] soft = {mask, density, haze, red, green, blue, ceilY, floorY, thinning, glow};
+		float[][] soft = {mask, density, haze, red, green, blue, ceilY, floorY, thinning, glow, wind};
 		for (float[] values : soft) {
 			boxBlur(values);
 			boxBlur(values);
@@ -611,7 +618,7 @@ final class FogGrid {
 			colorPixels.put(toByte(haze[i] * weight));
 			stylePixels.put(toByte(thinning[i] * weight));
 			stylePixels.put(toByte(glow[i] * weight));
-			stylePixels.put((byte) 0);
+			stylePixels.put(toByte(wind[i] * weight));
 			stylePixels.put((byte) 0);
 		}
 		gridPixels.flip();
