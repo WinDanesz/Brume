@@ -1,0 +1,28 @@
+{
+    "name": "river",
+    "biomes": [
+        "type:RIVER"
+    ],
+    "color": "#B9C3CC",
+    "night_color": "#15191D",
+    "density": 0.06,
+    "haze": 0.25,
+    "height_mode": "fixed",
+    "height": 4,
+    "rain_multiplier": 1.4,
+    "dawn_multiplier": 1.4,
+    "sun_glow": 0.7,
+    "wind": 0.12,
+    "time_curve": {
+        "23000": 1,
+        "1500": 1,
+        "4500": 0.3,
+        "10500": 0.3,
+        "13000": 0.9,
+        "18000": 0.6
+    },
+    "season_multiplier": {
+        "summer": 0.8,
+        "autumn": 1.3
+    }
+}
