@@ -27,10 +27,6 @@ public final class FogArea {
 		return dimension == this.dimension && x >= minX && x <= maxX && z >= minZ && z <= maxZ;
 	}
 
-	public String describe() {
-		return name + ": " + profile + " in dimension " + dimension + " from " + minX + " " + minZ + " to " + maxX + " " + maxZ;
-	}
-
 	public NBTTagCompound toNBT() {
 		NBTTagCompound tag = new NBTTagCompound();
 		tag.setString("name", name);

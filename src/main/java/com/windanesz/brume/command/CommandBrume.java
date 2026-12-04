@@ -13,6 +13,7 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.text.TextComponentString;
 import net.minecraftforge.common.DimensionManager;
+import org.apache.commons.lang3.text.WordUtils;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -62,7 +63,7 @@ public class CommandBrume extends CommandBase {
 				FogArea area = new FogArea(args[2], profile, dimension, x1, z1, x2, z2);
 				boolean replaced = manager.area(area.name) != null;
 				manager.add(server, area);
-				sender.sendMessage(new TextComponentString((replaced ? "Replaced fog area " : "Added fog area ") + area.describe()));
+				sender.sendMessage(new TextComponentString((replaced ? "Replaced fog area " : "Added fog area ") + describe(area)));
 				break;
 			}
 			case "remove":
@@ -74,7 +75,7 @@ public class CommandBrume extends CommandBase {
 				if (args.length > 3) throw new WrongUsageException("/brume area clear [dimension]");
 				Integer dimension = args.length == 3 ? dimension(args[2]) : null;
 				int removed = manager.removeAll(server, dimension);
-				sender.sendMessage(new TextComponentString("Removed " + removed + " fog areas" + (dimension == null ? "" : " in dimension " + dimension)));
+				sender.sendMessage(new TextComponentString("Removed " + removed + (removed == 1 ? " fog area" : " fog areas") + (dimension == null ? "" : " in " + dimensionName(dimension))));
 				break;
 			}
 			case "list": {
@@ -84,10 +85,17 @@ public class CommandBrume extends CommandBase {
 				for (FogArea area : manager.areas()) {
 					if (dimension == null || area.dimension == dimension) shown.add(area);
 				}
-				sender.sendMessage(new TextComponentString(shown.size() + " fog areas" + (shown.isEmpty() ? "" : ", the last one wins where they overlap:")));
+				String where = dimension == null ? "" : " in " + dimensionName(dimension);
+				if (shown.isEmpty()) {
+					sender.sendMessage(new TextComponentString("No fog areas" + where));
+				} else if (shown.size() == 1) {
+					sender.sendMessage(new TextComponentString("1 fog area" + where + ":"));
+				} else {
+					sender.sendMessage(new TextComponentString(shown.size() + " fog areas" + where + ", the lower one wins where they overlap:"));
+				}
 				for (FogArea area : shown) {
-					String missing = FogAreaManager.hasProfile(area.profile) ? "" : " (no such profile on the server, so it shows nothing)";
-					sender.sendMessage(new TextComponentString(area.describe() + missing));
+					String missing = FogAreaManager.hasProfile(area.profile) ? "" : " - the server has no such profile, so it shows nothing";
+					sender.sendMessage(new TextComponentString(describe(area) + missing));
 				}
 				break;
 			}
@@ -102,6 +110,18 @@ public class CommandBrume extends CommandBase {
 			default:
 				throw new WrongUsageException(AREA_USAGE);
 		}
+	}
+
+	private static String describe(FogArea area) {
+		return area.name + ": " + area.profile + " fog, x " + area.minX + " to " + area.maxX + ", z " + area.minZ + " to " + area.maxZ
+				+ ", " + dimensionName(area.dimension);
+	}
+
+	// "The Nether (-1)"; registry names are lower case with underscores
+	private static String dimensionName(int dimension) {
+		if (!DimensionManager.isDimensionRegistered(dimension)) return "dimension " + dimension;
+		String name = DimensionManager.getProviderType(dimension).getName().replace('_', ' ');
+		return WordUtils.capitalize(name) + " (" + dimension + ")";
 	}
 
 	private static int dimension(String arg) throws CommandException {
