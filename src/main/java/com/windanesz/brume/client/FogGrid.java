@@ -13,6 +13,7 @@ import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
 import net.minecraft.world.biome.Biome;
 import net.minecraft.world.chunk.Chunk;
+import net.minecraftforge.common.BiomeDictionary;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
@@ -28,7 +29,9 @@ final class FogGrid {
 	static final int COLUMN = 4;
 	static final float MAX_THINNING = 0.25f;
 	static final int MAX_HEIGHT = FogProfile.MAX_HEIGHT;
-	static final int MAX_PROFILES = (1 << 9) - 1;
+	private static final int PROFILE_MASK = (1 << 9) - 1;
+	// one short of the mask, so a column with every bit set can never read as -1
+	static final int MAX_PROFILES = PROFILE_MASK - 1;
 	// below this the shader skips a cell, so the slab bounds skip it too
 	static final float MIN_DENSITY = 0.004f;
 	// so the blur doesn't fade the mist out before the fog distance
@@ -41,6 +44,7 @@ final class FogGrid {
 	private static final int CAVE_LAYER = 4;
 	// so pitch-black caves still show a faint haze
 	private static final float CAVE_AMBIENT = 0.1f;
+	private static final int SEA = 1 << 31;
 	private static final int DRY = 1 << 30;
 	private static final int COVERED = 1 << 29;
 	private static final int ROOF_DEPTH = 3;
@@ -48,11 +52,11 @@ final class FogGrid {
 	private static final float EMPTY_HEIGHT = 10f;
 	private final boolean caves;
 	int originX = Integer.MIN_VALUE, originZ = Integer.MIN_VALUE;
-	boolean anyFog;
+	boolean anyFog, anySea;
 	float slabMinY, slabMaxY;
 	int gridTex = -1, colorTex = -1, styleTex = -1;
 	int size;
-	// bit 30: no rain or snow falls here, 29: the floor is a roof with air under it, 20-28: profile index + 1 (0 = no fog), 10-19: top, 0-9: floor (0 = solid rock in caves). -1 = not looked up
+	// bit 31: open sea at sea level, 30: no rain or snow falls here, 29: the floor is a roof with air under it, 20-28: profile index + 1 (0 = no fog), 10-19: top, 0-9: floor (0 = solid rock in caves). -1 = not looked up
 	private Long2IntOpenHashMap columns = new Long2IntOpenHashMap();
 	// cave columns from the previous height, shown until the new lookups catch up
 	private Long2IntOpenHashMap staleColumns = new Long2IntOpenHashMap();
@@ -67,7 +71,7 @@ final class FogGrid {
 	private long lastRefreshTick;
 	private float nightVision, gamma;
 	private int lookupBudget;
-	private float[] mask, density, haze, red, green, blue, floorY, roofY, topY, ceilY, thinning, glow, wind, light, scratchLight, scratch;
+	private float[] mask, density, haze, red, green, blue, floorY, roofY, topY, ceilY, thinning, glow, wind, sea, light, scratchLight, scratch;
 	private boolean[] canopy, absolute, dry, covered, knownFloor, scratchKnown;
 	private int[] profileIndex, packedColumn, lookupOrder;
 	private ByteBuffer gridPixels, colorPixels, stylePixels;
@@ -85,7 +89,7 @@ final class FogGrid {
 	}
 
 	static int profileOf(int packed) {
-		return (packed >>> 20) & MAX_PROFILES;
+		return (packed >>> 20) & PROFILE_MASK;
 	}
 
 	static int topOf(int packed) {
@@ -210,6 +214,7 @@ final class FogGrid {
 		thinning = new float[n];
 		glow = new float[n];
 		wind = new float[n];
+		sea = new float[n];
 		light = new float[n];
 		scratchLight = new float[n];
 		scratch = new float[n];
@@ -231,7 +236,7 @@ final class FogGrid {
 		gridTex = colorTex = styleTex = -1;
 		originX = originZ = Integer.MIN_VALUE;
 		lookupsPending = true;
-		anyFog = false;
+		anyFog = anySea = false;
 	}
 
 	void reset() {
@@ -241,7 +246,7 @@ final class FogGrid {
 		world = null;
 		originX = originZ = Integer.MIN_VALUE;
 		lookupsPending = true;
-		anyFog = false;
+		anyFog = anySea = false;
 	}
 
 	// Lookups only read each column's centre, so only a change there drops it. The next refresh looks it up again.
@@ -278,7 +283,7 @@ final class FogGrid {
 			for (FogProfile p : profiles) hasProfiles |= (p.heightMode == FogProfile.HeightMode.CAVE) == caves;
 		}
 		if (!hasProfiles) {
-			anyFog = false;
+			anyFog = anySea = false;
 			return;
 		}
 
@@ -373,6 +378,7 @@ final class FogGrid {
 				int profile = packed == -1 ? 0 : profileOf(packed);
 				covered[i] = packed != -1 && (packed & COVERED) != 0;
 				dry[i] = packed != -1 && (packed & DRY) != 0;
+				sea[i] = packed != -1 && (packed & SEA) != 0 ? 1f : 0f;
 				profileIndex[i] = profile - 1;
 				floorY[i] = packed == -1 ? 63f : floorOf(packed);
 				topY[i] = packed == -1 ? 63f : topOf(packed);
@@ -449,9 +455,13 @@ final class FogGrid {
 		// not getHeight: glass lets light through, so the light height map would put the floor under a glass roof
 		int top = MathHelper.clamp(world.getPrecipitationHeight(pos).getY(), 0, worldTop - 1);
 		Biome biome = world.getBiome(pos);
+		// the sea waves only go on water at sea level, so ponds and rivers above it stay still
+		pos.setY(top - 1);
+		int seaBit = top == world.getSeaLevel() && world.getBlockState(pos).getMaterial() == Material.WATER
+				&& BiomeDictionary.hasType(biome, BiomeDictionary.Type.OCEAN) ? SEA : 0;
 		int index = FogProfiles.areaIndexAt(dimension, x, z, false);
 		if (index < 0) index = FogProfiles.indexOf(biome, dimension, false);
-		if (index < 0) return pack(0, top, top, false, false);
+		if (index < 0) return pack(0, top, top, false, false) | seaBit;
 		FogProfile profile = profiles.get(index);
 		boolean dry = !biome.canRain() && !biome.getEnableSnow();
 
@@ -474,7 +484,7 @@ final class FogGrid {
 			covered = !underRoof && isOpenBelow(world, pos, y);
 			break;
 		}
-		return pack(index + 1, top, MathHelper.clamp(floor, 0, worldTop - 1), dry, covered);
+		return pack(index + 1, top, MathHelper.clamp(floor, 0, worldTop - 1), dry, covered) | seaBit;
 	}
 
 	private int lookUpCave(World world, int dimension, int x, int z) {
@@ -585,7 +595,7 @@ final class FogGrid {
 			density[i] *= mask[i];
 		}
 		// Colours are blurred premultiplied by the mask and divided back out below, so borders don't fade to black
-		float[][] soft = {mask, density, haze, red, green, blue, ceilY, floorY, thinning, glow, wind};
+		float[][] soft = {mask, density, haze, red, green, blue, ceilY, floorY, thinning, glow, wind, sea};
 		for (float[] values : soft) {
 			boxBlur(values);
 			boxBlur(values);
@@ -595,7 +605,7 @@ final class FogGrid {
 			for (int i = 0; i < size * size; i++) floorY[i] = Math.max(floorY[i], roofY[i]);
 		}
 
-		anyFog = false;
+		anyFog = anySea = false;
 		slabMinY = MAX_HEIGHT;
 		slabMaxY = 0f;
 		gridPixels.clear();
@@ -611,7 +621,8 @@ final class FogGrid {
 			gridPixels.putShort(toShort(density[i]));
 			gridPixels.putShort(toShort(floorY[i] / MAX_HEIGHT));
 			gridPixels.putShort(toShort(ceilY[i] / MAX_HEIGHT));
-			gridPixels.putShort((short) 0);
+			gridPixels.putShort(toShort(sea[i]));
+			if (sea[i] > 0.01f) anySea = true;
 			colorPixels.put(toByte(red[i] * weight));
 			colorPixels.put(toByte(green[i] * weight));
 			colorPixels.put(toByte(blue[i] * weight));
@@ -624,7 +635,7 @@ final class FogGrid {
 		gridPixels.flip();
 		colorPixels.flip();
 		stylePixels.flip();
-		if (!anyFog) return;
+		if (!anyFog && !anySea) return;
 
 		gridTex = upload(gridTex, gridPixels, GL11.GL_RGBA16, GL11.GL_UNSIGNED_SHORT);
 		colorTex = upload(colorTex, colorPixels, GL11.GL_RGBA8, GL11.GL_UNSIGNED_BYTE);

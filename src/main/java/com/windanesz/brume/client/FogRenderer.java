@@ -163,7 +163,8 @@ public final class FogRenderer {
 			// so the haze doesn't glow through cave walls. Empty chunk sections report full sky light even in the End.
 			float sky = world.provider.hasSkyLight() ? world.getLightFor(EnumSkyBlock.SKY, new BlockPos(feetX, eyeY, feetZ)) / 15f : 0f;
 			float haze = (float) Settings.generalSettings.sun_haze * sky * sky;
-			if (surface.anyFog || caves.anyFog || haze > 0f)
+			boolean waves = surface.anySea && Settings.generalSettings.sea_effects && Settings.generalSettings.sea_waves > 0.0;
+			if (surface.anyFog || waves || caves.anyFog || haze > 0f)
 				render(mc, world, feetX, feetY, feetZ, distance, haze, partialTicks);
 		} catch (Exception e) {
 			Brume.logger.error("Fog rendering failed and has been turned off for this session", e);
@@ -210,6 +211,10 @@ public final class FogRenderer {
 			GL20.glUniform1f(uniform("time"), (float) ((world.getTotalWorldTime() % 2_400_000L) + partialTicks));
 			setWindUniforms(ticks);
 			GL20.glUniform1f(uniform("flash"), lightningFlash(world, ticks));
+			// still water's surface is 8/9 of the way up its block
+			GL20.glUniform1f(uniform("seaY"), world.getSeaLevel() - 1f / 9f);
+			GL20.glUniform1f(uniform("seaStorm"), Math.min(1f, world.getRainStrength(partialTicks) * 0.6f + world.getThunderStrength(partialTicks) * 0.4f));
+			GL20.glUniform1f(uniform("seaStrength"), world.provider.hasSkyLight() && settings.sea_effects ? (float) settings.sea_waves : 0f);
 			GL20.glUniform1f(uniform("maxDensity"), (float) (FogProfile.MAX_DENSITY * settings.density_scale));
 			GL20.glUniform1f(uniform("minDensity"), FogGrid.MIN_DENSITY);
 			GL20.glUniform1f(uniform("maxDist"), distance);
@@ -238,8 +243,9 @@ public final class FogRenderer {
 					GlStateManager.SourceFactor.ZERO, GlStateManager.DestFactor.ONE);
 
 			GL20.glUniform1f(uniform("hazeOnly"), 0f);
-			if (surface.anyFog) draw(surface, feetX, feetZ, 0.25f);
+			if (surface.anyFog || surface.anySea && settings.sea_effects) draw(surface, feetX, feetZ, 0.25f);
 			GL20.glUniform1f(uniform("flash"), 0f);
+			GL20.glUniform1f(uniform("seaStrength"), 0f);
 			// vanilla's fog colour underground is still the sky's, much too bright for caves
 			if (caves.anyFog) draw(caves, feetX, feetZ, 0f);
 			if (haze > 0f) {

@@ -52,6 +52,15 @@ public final class Settings {
         @Config.RangeDouble(min = 0.0, max = 2.0)
         public double sun_haze = 0.25;
 
+        @Config.Name("Sea Effects")
+        @Config.Comment("Waves, shore foam and spray drawn over the ocean. Off skips them entirely.")
+        public boolean sea_effects = true;
+
+        @Config.Name("Sea Waves")
+        @Config.Comment("Swells, sun glints and, in storms, foam drawn over open ocean at sea level. The water itself stays flat. 0 turns them off.")
+        @Config.RangeDouble(min = 0.0, max = 2.0)
+        public double sea_waves = 1.0;
+
         @Config.Name("Fog Effects")
         @Config.Comment("Gives players the \"effects\" and \"damage\" of the fog they stand in, and mobs too where a profile has \"affects_mobs\". These go by the server's own profiles, and only players with Brume get them. Off turns them off for everyone on this server.")
         public boolean fog_effects = true;
