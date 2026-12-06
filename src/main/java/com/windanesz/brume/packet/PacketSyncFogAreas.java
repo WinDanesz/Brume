@@ -8,6 +8,7 @@ import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
 import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -46,7 +47,12 @@ public class PacketSyncFogAreas implements IMessageHandler<PacketSyncFogAreas.Me
 			int profileCount = buf.readInt();
 			for (int i = 0; i < profileCount; i++) {
 				String name = ByteBufUtils.readUTF8String(buf);
-				profiles.put(name, ByteBufUtils.readUTF8String(buf));
+				int length = buf.readInt();
+				// the channel is registered both ways, so a forged length mustn't make the server allocate gigabytes
+				if (length < 0 || length > buf.readableBytes()) throw new IndexOutOfBoundsException("Bad fog profile length " + length);
+				byte[] json = new byte[length];
+				buf.readBytes(json);
+				profiles.put(name, new String(json, StandardCharsets.UTF_8));
 			}
 		}
 
@@ -57,7 +63,10 @@ public class PacketSyncFogAreas implements IMessageHandler<PacketSyncFogAreas.Me
 			buf.writeInt(profiles.size());
 			for (Map.Entry<String, String> profile : profiles.entrySet()) {
 				ByteBufUtils.writeUTF8String(buf, profile.getKey());
-				ByteBufUtils.writeUTF8String(buf, profile.getValue());
+				// writeUTF8String stops at 16 KB, and a profile with a long biome list can be bigger
+				byte[] json = profile.getValue().getBytes(StandardCharsets.UTF_8);
+				buf.writeInt(json.length);
+				buf.writeBytes(json);
 			}
 		}
 	}

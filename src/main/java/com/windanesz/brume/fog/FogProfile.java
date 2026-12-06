@@ -92,12 +92,12 @@ public final class FogProfile {
 	public final Damage damage;
 	public final boolean affectsMobs;
 
-	private FogProfile(String name, JsonObject json) {
+	private FogProfile(String name, JsonObject json, boolean strict) {
 		this.name = name;
 		// a misspelt field would otherwise fall back to its default without a word
 		for (Map.Entry<String, JsonElement> field : json.entrySet()) {
 			// IMC profiles carry a name, and players copy them into the profiles folder as they are
-			if (!FIELDS.contains(field.getKey()) && !field.getKey().equals("name")) {
+			if (strict && !FIELDS.contains(field.getKey()) && !field.getKey().equals("name")) {
 				throw new IllegalArgumentException("unknown field \"" + field.getKey() + "\"; the fields are " + String.join(", ", FIELDS));
 			}
 		}
@@ -271,7 +271,7 @@ public final class FogProfile {
 			}
 		}
 		effects = Collections.unmodifiableMap(effectMap);
-		damage = json.has("damage") ? new Damage(json.get("damage")) : null;
+		damage = json.has("damage") ? new Damage(json.get("damage"), strict) : null;
 		affectsMobs = getBoolean(json, "affects_mobs", false);
 	}
 
@@ -309,10 +309,19 @@ public final class FogProfile {
 		return names;
 	}
 
-	// Turns Gson's exceptions into an IllegalArgumentException with something readable for the log
 	public static FogProfile parse(String name, JsonObject json) {
+		return parse(name, json, true);
+	}
+
+	// A server on a newer Brume may send fields this version doesn't know, so its profiles skip them instead
+	public static FogProfile parseFromServer(String name, JsonObject json) {
+		return parse(name, json, false);
+	}
+
+	// Turns Gson's exceptions into an IllegalArgumentException with something readable for the log
+	private static FogProfile parse(String name, JsonObject json, boolean strict) {
 		try {
-			return new FogProfile(name, json);
+			return new FogProfile(name, json, strict);
 		} catch (IllegalArgumentException e) {
 			throw e;
 		} catch (RuntimeException e) {
@@ -562,11 +571,11 @@ public final class FogProfile {
 		public final float amount;
 		public final DamageSource source;
 
-		private Damage(JsonElement element) {
+		private Damage(JsonElement element, boolean strict) {
 			if (!element.isJsonObject()) throw wrongType("damage", "an object like {\"amount\": 1, \"type\": \"wither\"}", element);
 			JsonObject json = element.getAsJsonObject();
 			for (Map.Entry<String, JsonElement> field : json.entrySet()) {
-				if (!FIELDS.contains(field.getKey())) {
+				if (strict && !FIELDS.contains(field.getKey())) {
 					throw new IllegalArgumentException("\"damage\" has an unknown field \"" + field.getKey() + "\"; its fields are " + String.join(", ", FIELDS));
 				}
 			}

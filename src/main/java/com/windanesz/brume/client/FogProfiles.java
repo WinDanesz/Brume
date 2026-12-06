@@ -111,7 +111,7 @@ public final class FogProfiles {
 		List<FogProfile> parsed = new ArrayList<>();
 		for (Map.Entry<String, String> entry : profileJson.entrySet()) {
 			try {
-				FogProfile profile = FogProfile.parse(entry.getKey(), new JsonParser().parse(entry.getValue()).getAsJsonObject());
+				FogProfile profile = FogProfile.parseFromServer(entry.getKey(), new JsonParser().parse(entry.getValue()).getAsJsonObject());
 				warnAboutMissingMods("from the server, " + entry.getKey() + ",", profile, new FogProfileFiles.Problems());
 				parsed.add(profile);
 			} catch (RuntimeException e) {

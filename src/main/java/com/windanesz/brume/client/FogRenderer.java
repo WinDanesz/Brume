@@ -84,8 +84,10 @@ public final class FogRenderer {
 	private static boolean optifineChecked;
 	private static Field optifineShaderPackLoaded;
 	private static Method optifineIsFastRender;
+	private static Method optifineIsAntialiasing;
 	private static long lastOptifineCheck;
-	private static boolean optifineBlocks;
+	@Nullable
+	private static String optifineBlockReason;
 
 	private FogRenderer() {
 	} // no instances
@@ -110,8 +112,10 @@ public final class FogRenderer {
 		if (broken) return "it failed earlier, see the log";
 		if (shaderFailed) return "the fog shader failed to load, see the log (F3+T tries again)";
 		if (!Settings.generalSettings.enable_fog) return "Enable Fog is false in the config";
+		// before supported(), since OptiFine turns framebuffers off for Fast Render and Antialiasing
+		String optifine = optifineOffReason();
+		if (optifine != null) return optifine;
 		if (!supported()) return "this GPU or setting can't run it (needs framebuffers, shaders and OpenGL 3.0)";
-		if (optifineBlocksFog()) return "an OptiFine shader pack or Fast Render is on";
 		return null;
 	}
 
@@ -545,8 +549,9 @@ public final class FogRenderer {
 				&& GLContext.getCapabilities().OpenGL30;
 	}
 
-	// Shader packs replace the world framebuffer and Fast Render breaks the depth copy
-	private static boolean optifineBlocksFog() {
+	// Shader packs replace the world framebuffer; Fast Render and Antialiasing make OptiFine turn framebuffers off
+	@Nullable
+	private static String optifineOffReason() {
 		if (!optifineChecked) {
 			optifineChecked = true;
 			try {
@@ -554,27 +559,39 @@ public final class FogRenderer {
 			} catch (Throwable ignored) {
 				optifineShaderPackLoaded = null;
 			}
-			try {
-				// default package in 1.12.2
-				optifineIsFastRender = Class.forName("Config").getMethod("isFastRender");
-			} catch (Throwable ignored) {
-				optifineIsFastRender = null;
-			}
+			// default package in 1.12.2
+			optifineIsFastRender = optifineConfigMethod("isFastRender");
+			// the level in use, which only changes on restart, not the one picked in the menu
+			optifineIsAntialiasing = optifineConfigMethod("isAntialiasing");
 		}
-		if (optifineShaderPackLoaded == null && optifineIsFastRender == null) return false;
+		if (optifineShaderPackLoaded == null && optifineIsFastRender == null && optifineIsAntialiasing == null) return null;
 		// real time, since players switch shader packs while the game is paused
 		long now = Minecraft.getSystemTime();
-		if (now - lastOptifineCheck < 1000L) return optifineBlocks;
+		if (now - lastOptifineCheck < 1000L) return optifineBlockReason;
 		lastOptifineCheck = now;
-		boolean blocks = false;
+		String reason = null;
 		try {
-			if (optifineShaderPackLoaded != null) blocks = optifineShaderPackLoaded.getBoolean(null);
-			if (!blocks && optifineIsFastRender != null) blocks = (Boolean) optifineIsFastRender.invoke(null);
+			if (optifineIsFastRender != null && (Boolean) optifineIsFastRender.invoke(null)) {
+				reason = "OptiFine's Fast Render is on (Video Settings > Performance)";
+			} else if (optifineIsAntialiasing != null && (Boolean) optifineIsAntialiasing.invoke(null)) {
+				reason = "OptiFine's Antialiasing is on (Video Settings > Quality, needs a restart)";
+			} else if (optifineShaderPackLoaded != null && optifineShaderPackLoaded.getBoolean(null)) {
+				reason = "an OptiFine shader pack is on; set Shaders to OFF, (internal) counts as a pack";
+			}
 		} catch (Throwable ignored) {
-			blocks = false;
+			reason = null;
 		}
-		optifineBlocks = blocks;
-		return optifineBlocks;
+		optifineBlockReason = reason;
+		return reason;
+	}
+
+	@Nullable
+	private static Method optifineConfigMethod(String name) {
+		try {
+			return Class.forName("Config").getMethod(name);
+		} catch (Throwable ignored) {
+			return null;
+		}
 	}
 
 	private static class BlockChangeListener implements IWorldEventListener {

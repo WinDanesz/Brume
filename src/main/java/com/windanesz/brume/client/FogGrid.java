@@ -1,5 +1,6 @@
 package com.windanesz.brume.client;
 
+import com.windanesz.brume.Settings;
 import com.windanesz.brume.fog.FogEffects;
 import com.windanesz.brume.fog.FogProfile;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
@@ -282,7 +283,10 @@ final class FogGrid {
 			hasProfiles = false;
 			for (FogProfile p : profiles) hasProfiles |= (p.heightMode == FogProfile.HeightMode.CAVE) == caves;
 		}
-		if (!hasProfiles) {
+		// the waves don't need a fog profile
+		boolean waves = !caves && world.provider.hasSkyLight() && Settings.generalSettings.sea_effects
+				&& Settings.generalSettings.sea_waves > 0.0;
+		if (!hasProfiles && !waves) {
 			anyFog = anySea = false;
 			return;
 		}

@@ -30,6 +30,7 @@ import net.minecraftforge.fml.common.registry.ForgeRegistries;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +56,7 @@ public final class FogEffects {
 	// per profile, its effects with the potions looked up
 	private static List<Map<Potion, Integer>> potions = Collections.emptyList();
 	private static boolean anyEffects, anyMobEffects;
+	private static final Set<Potion> brokenInstants = new HashSet<>();
 
 	private FogEffects() {
 	} // no instances
@@ -197,7 +199,14 @@ public final class FogEffects {
 			int amplifier = effect.getValue();
 			// a timed instant effect would hit every tick
 			if (potion.isInstant()) {
-				potion.affectEntity(null, null, entity, amplifier, 1.0);
+				if (brokenInstants.contains(potion)) continue;
+				try {
+					potion.affectEntity(null, null, entity, amplifier, 1.0);
+				} catch (RuntimeException e) {
+					// vanilla's instant potions take a null source, but a modded one may not, and this runs in the server tick
+					brokenInstants.add(potion);
+					Brume.logger.error("The instant effect {} doesn't work without a source, so fog won't give it any more", potion.getRegistryName(), e);
+				}
 				continue;
 			}
 			PotionEffect current = entity.getActivePotionEffect(potion);
