@@ -5,9 +5,14 @@ out with height and drift slowly. The mist is drawn as a volume, so blocks stand
 outside the biome.
 
 Each fog is a JSON profile that players and modpack makers can edit, and other mods can add their own. Brume ships
-five: low mist over swamps, morning fog in the extreme hills that clears by about 8 am, a foggy morning that
+six: low mist over swamps, morning fog in the extreme hills that clears by about 8 am, a foggy morning that
 comes to plains, forests and rivers, modded ones included, on about one day in five, a sandstorm that sweeps
-the deserts on about one day in seven, and storm banks that roll over the oceans in rain and thunder.
+the deserts on about one day in seven, storm banks that roll over the oceans in rain and thunder, and a
+snowstorm that blows across the ice plains on about one day in seven. With Hyxcate installed, its moons and
+eclipses bring fogs of their own too.
+
+Over the oceans, swells, sun glints and surf play across the water, with foam in storms and spray hanging over the
+shore. The water itself stays flat.
 
 Brume works on the client alone. On a server it can also put fog over any area by command, and give players the
 potion effects of the fog they stand in.
@@ -17,8 +22,12 @@ potion effects of the fog they stand in.
 - Minecraft Forge 1.12.2
 - A graphics card with OpenGL 3.0, and Minecraft's framebuffers on (`fboEnable:true` in `options.txt`, the default)
 
-If the graphics card can't run it, Brume turns itself off and `/brume info` says why. It also switches off while an
-OptiFine shader pack or OptiFine's Fast Render is on.
+If the graphics card can't run it, Brume turns itself off and `/brume info` says why. With OptiFine it also switches
+off while any of these is on:
+
+- A shader pack. Set Shaders to `OFF`: `(internal)` is OptiFine's built-in shader pack, so it counts as one.
+- Fast Render, in Video Settings > Performance.
+- Antialiasing, in Video Settings > Quality. OptiFine only applies a change to it after a restart.
 
 ## Fog profiles
 
@@ -44,6 +53,7 @@ A deleted default comes back on the next launch. To turn one off, set `"enabled"
 | Field | Default | Meaning |
 |---|---|---|
 | `enabled` | `true` | `false` turns the profile off without deleting it. |
+| `priority` | `0` | A whole number. Where several profiles match a biome, the highest wins. See [Overlaps](#overlaps). |
 | `biomes` | none | Biome IDs (`modid:biome`), `type:NAME` for every biome of a Forge biome dictionary type, such as `type:SWAMP` or `type:SPOOKY`, or `*` for every biome. |
 | `dimensions` | every dimension | Dimension IDs the profile works in, such as `[0]`. |
 | `color` | `#A8A8B0` | Mist colour in full daylight, as `#RRGGBB`. |
@@ -65,6 +75,8 @@ A deleted default comes back on the next launch. To turn one off, set `"enabled"
 | `not_stages` | none | GameStages stages. The mist is hidden while the player has any of them. |
 | `seasons` | every season | Serene Seasons seasons the profile shows in, such as `["autumn"]`. See below. |
 | `season_multiplier` | none | Density multipliers by season, as `{"season": multiplier}`. See below. |
+| `events` | none | Hyxcate events the profile shows during, such as `["blood_moon"]`. See below. |
+| `event_multiplier` | none | Density multipliers while a Hyxcate event runs, as `{"event": multiplier}`. See below. |
 | `effects` | none | Potion effects for players in the mist, as `{"potion": level}`, where 0 is level I. See below. |
 | `damage` | none | Damage dealt to players in the mist once a second. See below. |
 | `affects_mobs` | `false` | `true` gives mobs and animals in the mist the `effects` and `damage` too. See below. |
@@ -231,8 +243,8 @@ season you leave out stays at 1. This swamp mist is thickest in autumn and thin 
 ```
 
 The built-in profiles follow the year too: the swamp mist is thickest in autumn, the extreme hills
-morning fog is thickest in autumn and winter and rare in summer, and the occasional foggy morning is thickest in
-autumn and thinner in summer. Profiles already in `config/brume/profiles/` keep
+morning fog is thickest in autumn and winter and rare in summer, the occasional foggy morning is thickest in
+autumn and thinner in summer, and the snowstorm is fiercer in winter and weaker in summer. Profiles already in `config/brume/profiles/` keep
 their old settings until you delete them, so Brume writes the new defaults.
 
 `seasons` shows the profile only in the listed seasons. While it is held back, the next profile that matches the
@@ -255,6 +267,44 @@ affect `cave` profiles.
 In dimensions where Serene Seasons has no seasons, or without the mod or with Serene Seasons Integration turned off,
 both fields are ignored and the profile shows all year.
 
+### Hyxcate events
+
+With Hyxcate installed, a profile can follow its lunar and solar events: `full_moon`, `blue_moon`, `blood_moon`,
+`star_shower`, `red_giant` and `grim_eclipse`. Ellpeck's original Nyx, which has the same mod ID, doesn't count.
+
+`events` shows the profile only while one of the listed events runs. It fades in over about five seconds when the
+event starts and out again when it ends, and while it shows it wins over every other profile that matches the biome
+just as well. This lays a red mist over every biome during a blood moon:
+
+```json
+{
+  "biomes": ["*"],
+  "events": ["blood_moon"],
+  "priority": 1,
+  "color": "#A8433A",
+  "night_color": "#3D0F0C",
+  "density": 0.09,
+  "height": 10
+}
+```
+
+The `priority` lets it win over profiles that name a biome by ID or type, which would otherwise beat `*`. Leave it
+out, and the event fog only covers biomes that have no fog of their own.
+
+`event_multiplier` thickens or thins a profile's mist while an event runs, easing in and out the same way. Several
+running events multiply together. This swamp mist doubles under a blood moon and thins under a full moon:
+
+```json
+"event_multiplier": {"blood_moon": 2, "full_moon": 0.6}
+```
+
+Brume ships a profile for each event, written to `config/brume/profiles/` only when Hyxcate is installed. The full
+moon brings a pale low mist where a biome has no fog of its own; the other five cover every biome while they run.
+`/brume info` lists the events running now.
+
+Unlike seasons, an event profile stays hidden when no event runs, in dimensions Hyxcate leaves alone, and without
+Hyxcate or with Hyxcate Integration turned off. `event_multiplier` is then ignored.
+
 ### Effects
 
 `effects` gives players standing in the mist potion effects, which makes a fog more than a look: a toxic swamp, a
@@ -266,9 +316,10 @@ thin-aired peak, a choking planet. Each potion ID maps to its level, where 0 is 
 
 Any potion works, including other mods' potions. Effects last about four seconds after you leave the mist, and
 don't replace a stronger effect of the same potion you already have. Instant ones such as `minecraft:instant_damage`
-hit once a second. They stop where the mist does: above its top, under a roof or down a cave for surface fog, and
-out in the open for `cave` fog. Mist that the time of day, the season or rain has thinned to nothing gives none,
-and stages and `seasons` hold effects back along with the mist. The same goes for `damage`, below.
+hit once a second. A modded instant potion that can't work without a source is skipped after its first error,
+which goes to the log. Effects stop where the mist does: above its top, under a roof or down a cave for surface
+fog, and out in the open for `cave` fog. Mist that the time of day, the season or rain has thinned to nothing gives
+none, and stages, `seasons` and `events` hold effects back along with the mist. The same goes for `damage`, below.
 
 `damage` hurts players in the mist once a second. `amount` is in half-hearts:
 
@@ -333,8 +384,10 @@ Players without Brume can still join a server that has it, and see no fog. A ser
 
 ### Overlaps
 
-When several profiles name the same biome, one that names it by ID wins over one that matches it by type, which
-wins over one that uses `*`. Among equals, the first file in alphabetical order wins. A fog area wins over all of
+When several profiles name the same biome, the one with the highest `priority` wins. Among those, one that names it
+by ID wins over one that matches it by type, which wins over one that uses `*`. Among equal matches, a profile with
+`events` wins while its event runs, and an everyday profile wins over one with a `chance`. After that, the first file
+in alphabetical order wins. A fog area wins over all of
 them, and where areas overlap, the one added last wins. `/brume info` tells you which profile applies where you
 stand.
 
@@ -351,15 +404,19 @@ In Mods > Brume > Config, or `config/Brume.cfg`. If the fog costs too many frame
 | Patchiness | `1.0` | 0 is an even blanket everywhere, 1 is each profile's own `haze`, 2 is the patchiest. |
 | Sun Glow | `1.0` | Multiplies every profile's `sun_glow`. 0 turns the glow off. |
 | Sun Haze | `0.25` | A faint glow toward the low sun and moon over distant land, in every biome and without adding any fog. From 0 to 2; 0 turns it off. |
+| Sea Effects | `true` | Waves, shore foam and spray over the ocean. Off skips them entirely. |
+| Sea Waves | `1.0` | How strong the swells, sun glints, storm foam, surf and spray are, from 0 to 2. They only go on ocean water at sea level. 0 turns them off. |
 | Fog Effects | `true` | Gives players the `effects` and `damage` of the fog they stand in, and mobs too where a profile has `affects_mobs`. On a server, the server's setting decides. |
 | GameStages Integration | `true` | Lets profiles use `stages` and `not_stages`. Off, the player counts as having no stages. |
 | Serene Seasons Integration | `true` | Lets profiles use `seasons` and `season_multiplier`. Off, both are ignored. |
+| Hyxcate Integration | `true` | Lets profiles use `events` and `event_multiplier`. Off, no event runs, so profiles with `events` stay hidden. |
 
 ## Commands
 
 - `/brume reload` re-reads every profile.
 - `/brume info` shows your biome, the profile that applies to it, the fog areas you are in, any profiles held back
-  by stages or the season, the current season, and whether Brume is drawing.
+  by stages, the season or events, the current season, the running Hyxcate events, and whether Brume is drawing or,
+  if not, why.
 - `/brume area ...` places fog areas on a server. See [Fog areas](#fog-areas).
 
 ## For mod authors
