@@ -1,0 +1,10 @@
+{
+	"name": "witchwood_forest",
+	"biomes": ["arsmagica2:witchwood_forest"],
+	"color": "#B3A8BD",
+	"night_color": "#1E1B22",
+	"density": 0.13,
+	"haze": 0.35,
+	"height_mode": "canopy",
+	"height": 10
+}

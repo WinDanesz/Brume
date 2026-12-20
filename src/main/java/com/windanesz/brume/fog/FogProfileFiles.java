@@ -40,6 +40,9 @@ public final class FogProfileFiles {
 		if (BrumeHyxcateIntegration.isLoaded()) {
 			for (String name : HYXCATE_BUILT_IN) addBuiltIn(name);
 		}
+		if (Loader.isModLoaded("arsmagica2")) {
+			addBuiltIn("witchwood_forest");
+		}
 	}
 
 	private static void addBuiltIn(String name) {
