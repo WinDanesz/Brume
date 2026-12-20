@@ -31,7 +31,7 @@ public final class FogProfileFiles {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static final Map<String, JsonObject> defaults = new LinkedHashMap<>();
 	// in assets/brume/profiles; a jar's folders can't be listed reliably
-	private static final String[] BUILT_IN = {"swamp", "extreme_hills", "morning_fog", "desert", "ocean_storm", "snowstorm"};
+	private static final String[] BUILT_IN = {"swamp", "extreme_hills", "morning_fog", "desert", "ocean_storm", "snowstorm", "nether"};
 	static final String[] HYXCATE_BUILT_IN = {"full_moon", "blue_moon", "blood_moon", "star_shower", "red_giant", "grim_eclipse"};
 
 	static {
