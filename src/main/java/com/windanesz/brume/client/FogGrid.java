@@ -72,7 +72,7 @@ final class FogGrid {
 	private long lastRefreshTick;
 	private float nightVision, gamma;
 	private int lookupBudget;
-	private float[] mask, density, haze, red, green, blue, floorY, roofY, topY, ceilY, thinning, glow, wind, sea, light, scratchLight, scratch;
+	private float[] mask, density, haze, red, green, blue, floorY, roofY, topY, ceilY, bottomY, thinning, glow, wind, sea, light, scratchLight, scratch;
 	private boolean[] canopy, absolute, dry, covered, knownFloor, scratchKnown;
 	private int[] profileIndex, packedColumn, lookupOrder;
 	private ByteBuffer gridPixels, colorPixels, stylePixels;
@@ -163,6 +163,32 @@ final class FogGrid {
 		}
 	}
 
+	// The min filter pulls a floating band's floor down to the ground beside it, so lift it back. Fogless columns next to
+	// the band take its floor and top too, or the blur drags its edges down; two passes of a 3x3 blur reach two columns.
+	static void bandEdges(float[] bottom, int[] profile, float[] floor, float[] ceil, int size) {
+		for (int z = 0; z < size; z++) {
+			for (int x = 0; x < size; x++) {
+				int i = z * size + x;
+				if (profile[i] >= 0) {
+					floor[i] = Math.max(floor[i], bottom[i]);
+					continue;
+				}
+				int band = -1;
+				for (int dz = -2; dz <= 2; dz++) {
+					for (int dx = -2; dx <= 2; dx++) {
+						int nx = x + dx, nz = z + dz;
+						if (nx < 0 || nz < 0 || nx >= size || nz >= size) continue;
+						int j = nz * size + nx;
+						if (bottom[j] > 0f && (band < 0 || bottom[j] > bottom[band])) band = j;
+					}
+				}
+				if (band < 0) continue;
+				floor[i] = Math.max(floor[i], bottom[band]);
+				ceil[i] = Math.max(ceil[i], ceil[band]);
+			}
+		}
+	}
+
 	private static boolean isOpenBelow(World world, BlockPos.MutableBlockPos pos, int roofY) {
 		for (int y = roofY - 1; y >= Math.max(0, roofY - ROOF_DEPTH); y--) {
 			pos.setY(y);
@@ -212,6 +238,7 @@ final class FogGrid {
 		roofY = new float[n];
 		topY = new float[n];
 		ceilY = new float[n];
+		bottomY = new float[n];
 		thinning = new float[n];
 		glow = new float[n];
 		wind = new float[n];
@@ -391,6 +418,7 @@ final class FogGrid {
 				if (profile == 0) {
 					mask[i] = density[i] = haze[i] = red[i] = green[i] = blue[i] = thinning[i] = glow[i] = wind[i] = 0f;
 					canopy[i] = absolute[i] = false;
+					bottomY[i] = 0f;
 					ceilY[i] = floorY[i] + EMPTY_HEIGHT;
 				} else {
 					FogProfile p = profiles.get(profile - 1);
@@ -400,6 +428,7 @@ final class FogGrid {
 					wind[i] = p.wind;
 					canopy[i] = p.heightMode == FogProfile.HeightMode.CANOPY;
 					absolute[i] = p.heightMode == FogProfile.HeightMode.ABSOLUTE;
+					bottomY[i] = p.heightMode == FogProfile.HeightMode.ABSOLUTE ? p.bottomY : 0f;
 					if (caves) {
 						glow[i] = 0f;
 						thinning[i] = THINNING / MAX_THINNING;
@@ -487,6 +516,10 @@ final class FogGrid {
 			// they fill under overhangs in the Nether, so lifting them there would leave holes
 			covered = !underRoof && isOpenBelow(world, pos, y);
 			break;
+		}
+		if (floor < profile.bottomY) {
+			floor = (int) profile.bottomY;
+			covered = false;
 		}
 		return pack(index + 1, top, MathHelper.clamp(floor, 0, worldTop - 1), dry, covered) | seaBit;
 	}
@@ -593,7 +626,10 @@ final class FogGrid {
 		// keeps the blur from lifting absolute fogs off the low ground at valley edges. Not roofs: that would sink
 		// them to the ground outside.
 		minFilter(floorY, absolute, covered);
-		if (!caves) roofFloors(floorY, covered, roofY, size);
+		if (!caves) {
+			roofFloors(floorY, covered, roofY, size);
+			bandEdges(bottomY, profileIndex, floorY, ceilY, size);
+		}
 		for (int i = 0; i < size * size; i++) {
 			if (canopy[i]) ceilY[i] = Math.max(ceilY[i], topY[i]);
 			density[i] *= mask[i];

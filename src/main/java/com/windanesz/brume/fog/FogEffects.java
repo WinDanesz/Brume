@@ -146,7 +146,7 @@ public final class FogEffects {
 			if (density < MIN_DENSITY) continue;
 
 			boolean underRoof = profile.heightMode == FogProfile.HeightMode.ABSOLUTE && !world.provider.hasSkyLight();
-			int floor = floorBelow(world, x, z, underRoof ? (int) profile.topY : Integer.MAX_VALUE);
+			float floor = Math.max(floorBelow(world, x, z, underRoof ? (int) profile.topY : Integer.MAX_VALUE), profile.bottomY);
 			// a roof overhead, or rock, keeps the surface mist out and the cave mist in
 			boolean below = entity.posY < floor - 0.5;
 			boolean inside;

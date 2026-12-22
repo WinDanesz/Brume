@@ -50,7 +50,7 @@ public final class FogProfile {
 			"star_shower", "red_giant", "grim_eclipse"));
 
 	private static final List<String> FIELDS = Arrays.asList("enabled", "priority", "biomes", "dimensions", "color", "night_color",
-			"density", "haze", "height_mode", "height", "top_y", "rain_multiplier", "dawn_multiplier", "sun_glow", "chance", "wind", "rain_wind", "thunder_multiplier", "time_curve", "stages", "not_stages", "seasons", "season_multiplier", "events", "event_multiplier", "effects", "damage", "affects_mobs");
+			"density", "haze", "height_mode", "height", "top_y", "bottom_y", "rain_multiplier", "dawn_multiplier", "sun_glow", "chance", "wind", "rain_wind", "thunder_multiplier", "time_curve", "stages", "not_stages", "seasons", "season_multiplier", "events", "event_multiplier", "effects", "damage", "affects_mobs");
 	public final String name;
 	public final boolean enabled;
 	public final int priority;
@@ -73,6 +73,8 @@ public final class FogProfile {
 	public final HeightMode heightMode;
 	public final float height;
 	public final float topY;
+	// 0: the mist starts at the ground
+	public final float bottomY;
 	public final float rainMultiplier;
 	public final float dawnMultiplier;
 	public final float sunGlow;
@@ -173,6 +175,13 @@ public final class FogProfile {
 			throw new IllegalArgumentException("height_mode \"absolute\" needs a \"top_y\"");
 		}
 		topY = MathHelper.clamp(getFloat(json, "top_y", 64f), 1f, MAX_HEIGHT);
+		if (json.has("bottom_y") && heightMode != HeightMode.ABSOLUTE) {
+			throw new IllegalArgumentException("\"bottom_y\" only goes with height_mode \"absolute\"");
+		}
+		bottomY = MathHelper.clamp(getFloat(json, "bottom_y", 0f), 0f, MAX_HEIGHT);
+		if (bottomY >= topY) {
+			throw new IllegalArgumentException("\"bottom_y\" must be below \"top_y\", not " + json.get("bottom_y") + " with a top_y of " + json.get("top_y"));
+		}
 		rainMultiplier = Math.max(0f, getFloat(json, "rain_multiplier", 1f));
 		dawnMultiplier = Math.max(0f, getFloat(json, "dawn_multiplier", 1f));
 		sunGlow = MathHelper.clamp(getFloat(json, "sun_glow", 0.4f), 0f, MAX_SUN_GLOW);

@@ -63,6 +63,7 @@ A deleted default comes back on the next launch. To turn one off, set `"enabled"
 | `height_mode` | `fixed` | `fixed`: the mist stands `height` blocks above the ground or water. `canopy`: it also reaches up to the treetops, for forests. `absolute`: it fills everything below `top_y`, evenly instead of thinning with height. `cave`: it lies `height` blocks deep on the floor of caves, for cave biomes. |
 | `height` | `12` | Blocks of mist above the ground, water or cave floor, from 1 to 64. For `fixed`, `canopy` and `cave`. |
 | `top_y` | none | The Y level the mist reaches. Needed for `absolute`. |
+| `bottom_y` | the ground | The Y level the mist starts at, so it floats with clear air underneath. Only for `absolute`, and must be below `top_y`. |
 | `rain_multiplier` | `1` | Density multiplier in full rain. 1.5 makes rain 50% foggier. |
 | `thunder_multiplier` | `1` | Density multiplier in a full thunderstorm, on top of `rain_multiplier`. |
 | `dawn_multiplier` | `1` | Density multiplier at sunrise, fading out over about a minute and a half either side. |
@@ -167,6 +168,24 @@ It fills evenly, which makes deep valleys thick fast, so start with a low `densi
 
 It works in the Nether too: `minecraft:hell` with `"dimensions": [-1]` and `"top_y": 40` puts a haze over the lava
 sea. Without a sky the mist always uses its daytime `color` and ignores the time of day.
+
+Add a `bottom_y` and the mist floats between the two levels instead of reaching down to the ground. This hangs a band of
+cloud around the mountains, with clear air below it and the peaks standing out above:
+
+```json
+{
+  "biomes": ["type:MOUNTAIN"],
+  "color": "#E4E7EC",
+  "density": 0.05,
+  "haze": 0.5,
+  "height_mode": "absolute",
+  "bottom_y": 100,
+  "top_y": 115
+}
+```
+
+Where the ground rises into the band, the mist lies on the slope. `effects` and `damage` only reach players inside the
+band, not those below it.
 
 ### Caves
 
